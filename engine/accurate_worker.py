@@ -76,7 +76,23 @@ class Recognizer:
                                          sess_options=options, providers=['CPUExecutionProvider'])
         # Exercise the inference path before reporting ready; never expose warm-up output.
         self.model.recognize(np.zeros(16000, dtype=np.float32), sample_rate=16000)
+        self.timed = self.model.with_timestamps()
         self.last_audio = self.last_text = None
+        self.last_cuts = []
+
+    @staticmethod
+    def sentence_cuts(tokens, timestamps, offset):
+        """Finished sentences followed by more speech: where each ends in the text and in the audio.
+
+        The audio cut sits halfway between the sentence's last token and the next one, inside the pause.
+        """
+        cuts, text = [], ''
+        for index, token in enumerate(tokens):
+            text += token
+            if index + 1 < len(tokens) and token.strip()[-1:] in '.?!' and token.strip() and tokens[index + 1].startswith(' '):
+                middle = (timestamps[index] + timestamps[index + 1]) / 2
+                cuts.append({'chars': len(text.lstrip()), 'sample': offset + int(middle * 16000)})
+        return ''.join(tokens).strip(), cuts
 
     def run(self, request):
         if request.get('op') == 'warmup':
@@ -91,13 +107,21 @@ class Recognizer:
             return {'text': '', 'speech_ms': presence['speech_ms'], 'cached': False,
                     'inference_ms': round((time.perf_counter() - started) * 1000)}
         clip = audio[presence['start']:presence['end']]
-        signature = hashlib.sha256(clip.tobytes()).digest()
+        timed = bool(request.get('timestamps'))
+        signature = hashlib.sha256(clip.tobytes() + (b'timed' if timed else b'')).digest()
         cached = signature == self.last_audio
         if not cached:
-            self.last_text = self.model.recognize(clip, sample_rate=16000).strip()
+            if timed:
+                result = self.timed.recognize(clip, sample_rate=16000)
+                self.last_text, self.last_cuts = self.sentence_cuts(list(result.tokens), list(result.timestamps), presence['start'])
+            else:
+                self.last_text, self.last_cuts = self.model.recognize(clip, sample_rate=16000).strip(), []
             self.last_audio = signature
-        return {'text': self.last_text, 'speech_ms': presence['speech_ms'], 'cached': cached,
-                'inference_ms': round((time.perf_counter() - started) * 1000)}
+        reply = {'text': self.last_text, 'speech_ms': presence['speech_ms'], 'cached': cached,
+                 'inference_ms': round((time.perf_counter() - started) * 1000)}
+        if timed:
+            reply['cuts'] = self.last_cuts
+        return reply
 
 
 if __name__ == '__main__':

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Web.Script.Serialization;
@@ -133,12 +134,46 @@ namespace Notewll
             {
                 if (disposed) return "";
                 if (accurate != null && accurate.SpeechLanguage != "en") return final ? DictationSpeech.Transcribe(accurate, pcm) : "";
-                if (accurate != null) return AccurateSpeech.Transcribe(accurate, pcm);
+                if (accurate != null) return AccurateSnapshot(pcm, final);
                 if (stream == null) stream = SpeechEngine.CreateStream();
                 var delta = new byte[Math.Max(0, pcm.Length - position)]; Buffer.BlockCopy(pcm, position, delta, 0, delta.Length); position = pcm.Length;
                 string partial = stream.Feed(MicRecorder.Normalize(delta, peak)); return final ? stream.Finish() : partial;
             }
         }
+        // Accurate recognition re-reads the speech on every update and may change a comma or capital near the
+        // start, which would erase and retype everything after it. So typed text is locked as it settles:
+        // - a word is kept once two updates in a row agree on it (ignoring case and punctuation), as first typed;
+        // - a finished sentence whose words are all kept is set aside, and only the audio after it is recognized.
+        // Only the last unsettled word or two can still change, during dictation and on release.
+        string locked = ""; int lockedBytes; readonly List<string> kept = new List<string>(); string[] previous = new string[0];
+        string AccurateSnapshot(byte[] pcm, bool final)
+        {
+            int start = Math.Min(lockedBytes, pcm.Length & ~1);
+            var tail = new byte[pcm.Length - start]; Buffer.BlockCopy(pcm, start, tail, 0, tail.Length);
+            var result = AccurateSpeech.TranscribeTimed(accurate, tail);
+            string text = (result.text ?? "").Trim();
+            string[] words = Words(text);
+            int agreed = 0;
+            while (agreed < words.Length && agreed < previous.Length && Same(words[agreed], previous[agreed])) agreed++;
+            int keep = final ? words.Length : Math.Min(agreed, words.Length - 1);
+            for (int i = kept.Count; i < keep; i++) kept.Add(words[i]);
+            previous = words;
+            if (!final && result.cuts != null)
+                for (int c = result.cuts.Count - 1; c >= 0; c--)
+                {
+                    var cut = result.cuts[c]; if (cut.chars <= 0 || cut.chars >= text.Length || cut.sample <= 0 || cut.sample * 2 >= tail.Length) continue;
+                    int count = Words(text.Substring(0, cut.chars)).Length;
+                    if (count > kept.Count) continue;
+                    locked = Join(locked, String.Join(" ", kept.Take(count))); lockedBytes = start + cut.sample * 2;
+                    kept.RemoveRange(0, count); previous = previous.Skip(count).ToArray(); words = words.Skip(count).ToArray();
+                    break;
+                }
+            return Join(locked, String.Join(" ", kept.Concat(words.Skip(kept.Count))));
+        }
+        static string[] Words(string text) { return (text ?? "").Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries); }
+        static bool Same(string a, string b) { return Plain(a) == Plain(b); }
+        static string Plain(string word) { return new string(word.Where(Char.IsLetterOrDigit).ToArray()).ToLowerInvariant(); }
+        internal static string Join(string first, string second) { return first.Length == 0 ? second : second.Length == 0 ? first : first + " " + second; }
         public void Dispose()
         {
             disposed = true;

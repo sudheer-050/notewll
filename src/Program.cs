@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
@@ -325,7 +325,22 @@ namespace Notewll
                         catch (WaitHandleCannotBeOpenedException) { Console.Error.Write("Close the existing app from its tray menu first."); return 1; }
                     case "--paste-policy": Console.Write(PastePolicy.Resolve(args[1], args[2])); return 0;
                     case "--live-edit":
-                        var edit = LiveEdit.Between(args[1], args[2]); Console.Write(edit.Remove + "|" + edit.Append); return 0;
+                        var edit = LiveEdit.Between(args[1], args[2]); Console.Write(edit.Erased + "|" + edit.ApplyTo(args[1])); return 0;
+                    case "--live-replay":
+                        {
+                            // Feeds a 16 kHz mono PCM16 WAV through accurate live dictation in half-second steps, as if the
+                            // shortcut were held, and reports how many characters each update erased.
+                            var cfg = Config.Load(); byte[] wav = System.IO.File.ReadAllBytes(args[1]); byte[] pcm = new byte[wav.Length - 44]; Buffer.BlockCopy(wav, 44, pcm, 0, pcm.Length);
+                            AccurateSpeech.Warmup(cfg); var live = new LiveRecognition(cfg); string shown = ""; int erased = 0;
+                            for (int end = 16000; ; end = Math.Min(pcm.Length, end + 16000))
+                            {
+                                var part = new byte[end]; Buffer.BlockCopy(pcm, 0, part, 0, end);
+                                string next = live.Snapshot(part, 0, end == pcm.Length); var step = LiveEdit.Between(shown, next); if (step.ApplyTo(shown) != next) throw new Exception("Live edit mismatch."); erased += step.Erased;
+                                Console.WriteLine((end / 32000.0).ToString("0.0") + "s erase " + step.Erased + ": " + next); shown = next;
+                                if (end == pcm.Length) break;
+                            }
+                            Console.WriteLine("TOTAL ERASED " + erased); live.Dispose(); AccurateSpeech.Shutdown(); return 0;
+                        }
                     case "--live-writing-smoke":
                         {
                             Application.EnableVisualStyles();
@@ -338,6 +353,9 @@ namespace Notewll
                                 if (field.Text != "Keep this. um hello") throw new Exception("Raw speech did not appear.");
                                 if (!Native.WriteLive(form.Handle, LiveEdit.Between("um hello", "Hello."))) throw new Exception("Refinement was blocked.");
                                 Application.DoEvents(); if (field.Text != "Keep this. Hello.") throw new Exception("Refinement changed surrounding text: " + field.Text);
+                                if (!Native.WriteLive(form.Handle, LiveEdit.Between("Hello.", "Hello. So I was thinking about it"))) throw new Exception("Continuation was blocked.");
+                                if (!Native.WriteLive(form.Handle, LiveEdit.Between("Hello. So I was thinking about it", "Hello. So, I was thinking about it today."))) throw new Exception("Word fix was blocked.");
+                                Application.DoEvents(); if (field.Text != "Keep this. Hello. So, I was thinking about it today.") throw new Exception("Word fix in place failed: " + field.Text);
                                 form.Close(); Console.Write("live-ok|raw-inserted|refined|surrounding-preserved"); return 0;
                             }
                         }

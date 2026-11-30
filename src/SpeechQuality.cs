@@ -19,6 +19,13 @@ namespace Notewll
         public string text { get; set; }
         public string error { get; set; }
         public List<VoiceTurn> turns { get; set; }
+        public List<SentenceCut> cuts { get; set; }
+    }
+    // A finished sentence inside a live recognition: its length in the text and the audio sample where it ends.
+    sealed class SentenceCut
+    {
+        public int chars { get; set; }
+        public int sample { get; set; }
     }
     static class SpeechQuality
     {

@@ -57,6 +57,8 @@ namespace Notewll
         }
         public static void Warmup(Config config) { Call(config, new { op = "warmup" }, 30000); ready = true; }
         public static string Transcribe(Config config, byte[] pcm) { return Call(config, new { pcm = Convert.ToBase64String(pcm) }, ready ? 10000 : 30000).text; }
+        // Same recognition plus where each finished sentence ends, so live dictation can lock sentences it has typed.
+        public static QualityResult TranscribeTimed(Config config, byte[] pcm) { return Call(config, new { pcm = Convert.ToBase64String(pcm), timestamps = true }, ready ? 10000 : 30000); }
         static void Stop()
         {
             ready = false;

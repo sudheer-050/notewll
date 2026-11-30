@@ -248,15 +248,18 @@ def test_notes_recover_audio_names_and_failed_transcription(tmp_path):
     assert (note_file.parent / "computer.wav").exists()
 
 
-@pytest.mark.parametrize("previous,next_text,expected", [
-    ("um hello", "Hello.", "8|Hello."),
-    ("hello the the world", "Hello the world.", "19|Hello the world."),
-    ("hello", "hello there", "0| there"),
-    ("raw draft", "", "9|"),
-    ("same", "same", "0|"),
+@pytest.mark.parametrize("previous,next_text,erased", [
+    ("um hello", "Hello.", 8),
+    ("hello the the world", "Hello the world.", 10),
+    ("hello", "hello there", 0),
+    ("raw draft", "", 9),
+    ("same", "same", 0),
+    # Only the changed words are erased; text that is already right stays on screen.
+    ("So I was thinking about the project yesterday and I", "So, I was thinking about the project yesterday, and I", 0),
+    ("Maybe around 30 minutes", "Maybe around three", 10),
 ])
-def test_live_text_refinement(previous, next_text, expected):
-    assert run("--live-edit", previous, next_text).stdout == expected
+def test_live_text_refinement(previous, next_text, erased):
+    assert run("--live-edit", previous, next_text).stdout == f"{erased}|{next_text}"
 
 
 @pytest.mark.parametrize("method,window_class,expected", [

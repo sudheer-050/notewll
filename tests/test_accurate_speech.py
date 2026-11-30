@@ -87,3 +87,18 @@ def test_accurate_dictation_migrates_legacy_preferences_and_is_independent_of_no
     result = run('--speech-preferences', config)
     assert result.returncode == 0, result.stderr
     assert result.stdout == expected
+
+
+def test_sentence_cuts_lock_finished_sentences_only():
+    tokens = [' So', ' I', ' need', ' time', '.', ' Can', ' you', ' move', ' it', '?', ' Al', 'so']
+    stamps = [0.0, 0.4, 0.6, 0.9, 1.2, 1.6, 1.8, 2.0, 2.2, 2.4, 2.8, 3.0]
+    text, cuts = worker_module().Recognizer.sentence_cuts(tokens, stamps, 800)
+    assert text == 'So I need time. Can you move it? Also'
+    assert [text[:c['chars']] for c in cuts] == ['So I need time.', 'So I need time. Can you move it?']
+    assert abs(cuts[0]['sample'] - (800 + 1.4 * 16000)) <= 1 and abs(cuts[1]['sample'] - (800 + 2.6 * 16000)) <= 1
+
+
+def test_sentence_cuts_ignore_decimals_and_a_trailing_full_stop():
+    tokens = [' It', ' costs', ' 3', '.', '5', ' dollars', '.']
+    text, cuts = worker_module().Recognizer.sentence_cuts(tokens, [0.1 * i for i in range(7)], 0)
+    assert text == 'It costs 3.5 dollars.' and cuts == []

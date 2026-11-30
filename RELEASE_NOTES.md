@@ -1,4 +1,10 @@
-﻿# Notewll 0.13.1 - AI prompts guide you the first time
+﻿# Notewll 0.13.2 - long dictations stop retyping themselves
+
+- Live dictation no longer erases and retypes text that is already on screen. When a word changes, Notewll steps back to just that word, fixes it and returns to the end; adding a comma only types the comma.
+- With accurate speech on, words are kept once they settle and finished sentences are set aside, so only the last word or two you are still speaking can change.
+- Long dictations stay quick: only the speech after the last finished sentence is recognized again on each update.
+
+## Notewll 0.13.1 - AI prompts guide you the first time
 
 - The first time you use the AI prompt shortcut, a short window explains it and asks how prompts should be written: the AI you're typing into (free and private, recommended) or your own API key. Your request is kept and continues as soon as you choose.
 - If you chose your own API key but have not added it yet, the shortcut opens the same window instead of quietly typing your words as spoken.

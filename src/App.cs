@@ -84,8 +84,21 @@ namespace Notewll
             if (GetForegroundWindow() != target || ModifiersDown()) return false;
             IntPtr layout = GetKeyboardLayout(GetWindowThreadProcessId(target, IntPtr.Zero));
             bool capsLock = (GetKeyState(0x14) & 1) != 0;
-            for (int i = 0; i < edit.Remove; i++) if (!TypeGroup(target, new[] { Key(8, 0), Key(8, KEYEVENTF_KEYUP) })) return false;
-            foreach (char c in edit.Append)
+            if (edit.Steps == null) return Press(target, 8, edit.Remove) && TypeText(target, edit.Append, layout, capsLock);
+            // Only the words that changed: step left to each one, replace it, then return to the end.
+            foreach (var step in edit.Steps)
+                if (!Press(target, 0x25, step.Left) || !Press(target, 8, step.Remove) || !TypeText(target, step.Insert, layout, capsLock)) return false;
+            return Press(target, 0x27, edit.Right);
+        }
+        static bool Press(IntPtr target, ushort vk, int times)
+        {
+            uint extended = vk == 0x25 || vk == 0x27 ? 1u : 0u; // arrow keys are extended keys
+            for (int i = 0; i < times; i++) if (!TypeGroup(target, new[] { Key(vk, extended), Key(vk, extended | (uint)KEYEVENTF_KEYUP) })) return false;
+            return true;
+        }
+        static bool TypeText(IntPtr target, string text, IntPtr layout, bool capsLock)
+        {
+            foreach (char c in text)
             {
                 if (c == '\r' && ShiftEnterNewlines) continue;
                 if (c == '\n' && ShiftEnterNewlines) { if (!TypeGroup(target, new[] { Key(0x10, 0), Key(0x0D, 0), Key(0x0D, KEYEVENTF_KEYUP), Key(0x10, KEYEVENTF_KEYUP) })) return false; continue; }
