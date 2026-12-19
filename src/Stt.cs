@@ -42,7 +42,7 @@ namespace Notewll
         public static bool Available { get { return File.Exists(Path.Combine(root, "native", "libvosk.dll")) && File.Exists(Path.Combine(root, "model-small-en-us", "am", "final.mdl")); } }
         public static bool Healthy(Config config, out string detail)
         {
-            if (config != null && config.SpeechLanguage != "en") { bool ready = SpeechLanguages.Ready(config); detail = ready ? "Local multilingual model installed." : "Install multilingual speech in Storage > Optional features."; return ready; }
+            if (config != null && config.SpeechLanguage != "en") { bool ready = SpeechLanguages.Ready(config); detail = ready ? "Local multilingual model installed." : "Download Other languages in Preferences > Optional features."; return ready; }
             if (config != null && !Config.IsLoopback(config.SttUrl)) { detail = "Legacy STT addresses must be loopback; this app transcribes locally."; return false; }
             detail = Available ? "Vosk Small English is installed (offline, CPU)." : "The small English speech model is missing. Run Notewll Setup to install it.";
             return Available;

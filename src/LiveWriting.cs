@@ -9,6 +9,7 @@ namespace Notewll
     sealed class LiveStep
     {
         public int Left, Remove;
+        public int LeftKeys, RemoveKeys;
         public string Insert = "";
     }
     // How to turn the text already typed into the new text. Steps edit only the words that changed (rightmost
@@ -20,6 +21,7 @@ namespace Notewll
         public string Append = "";
         public List<LiveStep> Steps;
         public int Right;
+        public int RightKeys;
         public int Erased { get { return Steps == null ? Remove : Steps.Sum(s => s.Remove); } }
 
         static readonly Regex Token = new Regex(@"\s+|[^\s]+");
@@ -28,7 +30,35 @@ namespace Notewll
             previous = previous ?? ""; next = next ?? "";
             var edit = new LiveEdit { Steps = new List<LiveStep>() };
             if (previous == next) return edit;
-            var a = Tokens(previous); var b = Tokens(next);
+            var changes = new List<Tuple<int, int, string>>(); // start/end in previous, replacement
+            FindChanges(previous, Tokens(previous), Tokens(next), 0, true, changes);
+            int caret = previous.Length;
+            string lastInsert = "";
+            for (int c = changes.Count - 1; c >= 0; c--)
+            {
+                var change = changes[c];
+                edit.Steps.Add(new LiveStep
+                {
+                    Left = caret - change.Item2 + lastInsert.Length,
+                    Remove = change.Item2 - change.Item1,
+                    LeftKeys = KeyCount(previous, change.Item2, caret) + KeyCount(lastInsert, 0, lastInsert.Length),
+                    RemoveKeys = KeyCount(previous, change.Item1, change.Item2),
+                    Insert = change.Item3
+                });
+                // The first character of the replacement is still at the original offset.
+                caret = change.Item1;
+                lastInsert = change.Item3;
+            }
+            var first = changes[0];
+            int finalCaret = first.Item1 + first.Item3.Length;
+            edit.Right = next.Length - finalCaret;
+            edit.RightKeys = KeyCount(next, finalCaret, next.Length);
+            return edit;
+        }
+
+        static void FindChanges(string previous, List<string> a, List<string> b, int offset,
+            bool words, List<Tuple<int, int, string>> changes)
+        {
             // Words both texts share at the start and end need no work.
             int head = 0; while (head < a.Count && head < b.Count && a[head] == b[head]) head++;
             int tail = 0; while (tail < a.Count - head && tail < b.Count - head && a[a.Count - 1 - tail] == b[b.Count - 1 - tail]) tail++;
@@ -38,7 +68,6 @@ namespace Notewll
             for (int i = n - 1; i >= 0; i--)
                 for (int j = m - 1; j >= 0; j--)
                     keep[i, j] = a[head + i] == b[head + j] ? keep[i + 1, j + 1] + 1 : Math.Max(keep[i + 1, j], keep[i, j + 1]);
-            var changes = new List<Tuple<int, int, string>>(); // start/end in previous, replacement
             int pos = a.Take(head).Sum(t => t.Length), x = 0, y = 0;
             while (x < n || y < m)
             {
@@ -49,34 +78,32 @@ namespace Notewll
                     if (y < m && (x >= n || keep[x, y + 1] >= keep[x + 1, y])) { insert.Append(b[head + y]); y++; }
                     else { pos += a[head + x].Length; x++; }
                 }
-                // Inside the change keep the letters that stay the same, so "So" -> "So," only types the comma.
-                string removed = previous.Substring(start, pos - start), added = insert.ToString(); int same = 0, end = 0;
-                while (same < removed.Length && same < added.Length && removed[same] == added[same]) same++;
-                while (end < removed.Length - same && end < added.Length - same && removed[removed.Length - 1 - end] == added[added.Length - 1 - end]) end++;
-                if (same > 0 && same < removed.Length && Char.IsLowSurrogate(removed[same])) same--; // never split an emoji
-                if (end > 0 && Char.IsLowSurrogate(removed[removed.Length - end])) end--;
-                changes.Add(Tuple.Create(start + same, pos - end, added.Substring(same, added.Length - same - end)));
+                string removed = previous.Substring(start, pos - start), added = insert.ToString();
+                // After aligning whole words, keep matching letters inside each small change.
+                if (words && Math.Max(removed.Length, added.Length) <= 512)
+                    FindChanges(removed, TextElements(removed), TextElements(added), offset + start, false, changes);
+                else
+                    changes.Add(Tuple.Create(offset + start, offset + pos, added));
             }
-            // Arrow keys over line breaks behave differently between apps; there, fall back to retyping from the change.
-            int first = changes[0].Item1;
-            if (previous.IndexOfAny(new[] { '\r', '\n' }, first) >= 0)
-            {
-                int shared = 0;
-                while (shared < previous.Length && shared < next.Length && previous[shared] == next[shared]) shared++;
-                if (shared > 0 && shared < previous.Length && Char.IsLowSurrogate(previous[shared])) shared--;
-                return new LiveEdit { Remove = previous.Length - shared, Append = next.Substring(shared) };
-            }
-            int caret = previous.Length;
-            for (int c = changes.Count - 1; c >= 0; c--)
-            {
-                var change = changes[c];
-                edit.Steps.Add(new LiveStep { Left = caret - change.Item2, Remove = change.Item2 - change.Item1, Insert = change.Item3 });
-                caret = change.Item1 + change.Item3.Length; // text left of this change is still the original
-            }
-            edit.Right = next.Length - caret;
-            return edit;
         }
+
         static List<string> Tokens(string text) { return Token.Matches(text).Cast<Match>().Select(t => t.Value).ToList(); }
+        static List<string> TextElements(string text)
+        {
+            var elements = new List<string>();
+            for (int i = 0; i < text.Length;)
+            {
+                string element = text[i] == '\r' && i + 1 < text.Length && text[i + 1] == '\n'
+                    ? "\r\n" : System.Globalization.StringInfo.GetNextTextElement(text, i);
+                elements.Add(element);
+                i += element.Length;
+            }
+            return elements;
+        }
+        static int KeyCount(string text, int start, int end)
+        {
+            return start == end ? 0 : TextElements(text.Substring(start, end - start)).Count;
+        }
         // What the target shows after the edit, starting from previous with the caret at its end.
         public string ApplyTo(string previous)
         {

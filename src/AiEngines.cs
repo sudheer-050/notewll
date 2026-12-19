@@ -51,17 +51,53 @@ namespace Notewll
         static string Key(string id)
         {
             string k; if (Keys().TryGetValue(id, out k) && !String.IsNullOrEmpty(k)) return k;
-            throw new InvalidOperationException("Add your " + Labels[Array.IndexOf(Ids, id)].Split('-')[0].Trim() + " API key in Preferences > Writing > AI prompts.");
+            throw new InvalidOperationException("Add your " + Labels[Array.IndexOf(Ids, id)].Split('-')[0].Trim() + " API key in Preferences > AI prompts.");
         }
 
         // Is the chosen engine ready? Returns a reason when it is not.
         public static string NotReady(Config c)
         {
             if (c.PromptEngine == "InChat") return null;
-            if (c.PromptEngine == "Notewll") return GoogleAuth.SignedInEmail == null ? "Sign in with Google in Preferences > Writing to use AI prompts." : null;
-            if (!HasKey(c.PromptEngine)) return "Add your API key in Preferences > Writing > AI prompts.";
+            if (c.PromptEngine == "Notewll") return GoogleAuth.SignedInEmail == null ? "Sign in with Google in Preferences > AI prompts." : null;
             if (c.PromptEngine == "Compatible" && (String.IsNullOrWhiteSpace(c.PromptEngineUrl) || String.IsNullOrWhiteSpace(c.PromptEngineModel))) return "Enter the base URL and model for your OpenAI-compatible provider.";
+            if (!LocalCompatible(c) && !HasKey(c.PromptEngine)) return "Add your API key in Preferences > AI prompts.";
             return null;
+        }
+
+        internal static bool LocalCompatible(Config c)
+        {
+            Uri endpoint;
+            return c.PromptEngine == "Compatible" && Uri.TryCreate(c.PromptEngineUrl, UriKind.Absolute, out endpoint)
+                && endpoint.IsLoopback && (endpoint.Scheme == "http" || endpoint.Scheme == "https");
+        }
+        internal static string KeySlot(Config c)
+        {
+            return LocalCompatible(c) ? "Local:" + new Uri(c.PromptEngineUrl).GetLeftPart(UriPartial.Authority) : c.PromptEngine;
+        }
+
+        internal static string Edit(Config c, string system, string request)
+        {
+            if (c.PromptEngine == "InChat" || c.PromptEngine == "Notewll")
+                throw new InvalidOperationException("Choose a local server or an API provider in Preferences > AI prompts.");
+            ValidateEditProvider(c);
+            return Complete(c, system, request, false);
+        }
+        internal static string EditPrompt(Config c, PromptGuide guide, string request)
+        {
+            ValidateEditProvider(c);
+            return Rewrite(c, guide, request);
+        }
+        static void ValidateEditProvider(Config c)
+        {
+            string problem = NotReady(c);
+            if (problem != null) throw new InvalidOperationException(problem);
+            if (c.PromptEngine == "Compatible")
+            {
+                Uri endpoint;
+                if (!Uri.TryCreate(c.PromptEngineUrl, UriKind.Absolute, out endpoint) || endpoint.UserInfo.Length != 0
+                    || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 || !(endpoint.Scheme == "https" || LocalCompatible(c)))
+                    throw new InvalidOperationException("Use HTTPS for a remote provider, or a loopback URL for a server on this PC.");
+            }
         }
 
         // ---- The two jobs ----
@@ -92,7 +128,7 @@ namespace Notewll
                 case "Anthropic": return Claude(c, system, user, webSearch, sources);
                 case "OpenAI": return webSearch ? OpenAiResponses(c, system, user, sources) : OpenAiChat(c, "https://api.openai.com/v1", system, user);
                 case "Compatible": return OpenAiChat(c, c.PromptEngineUrl.TrimEnd('/'), system, user);
-                default: throw new InvalidOperationException("Choose an AI for prompts in Preferences > Writing.");
+                default: throw new InvalidOperationException("Choose an AI for prompts in Preferences > AI prompts.");
             }
         }
 
@@ -146,7 +182,14 @@ namespace Notewll
             var messages = new List<object>(); if (system != null) messages.Add(new Dictionary<string, object> { { "role", "system" }, { "content", system } });
             messages.Add(new Dictionary<string, object> { { "role", "user" }, { "content", user } });
             string id = c.PromptEngine == "Compatible" ? "Compatible" : "OpenAI";
-            var json = Post(baseUrl + "/chat/completions", new Dictionary<string, object> { { "model", Model(c) }, { "messages", messages } }, new Dictionary<string, string> { { "Authorization", "Bearer " + Key(id) } }, 60000);
+            var headers = new Dictionary<string, string>();
+            if (LocalCompatible(c))
+            {
+                string localKey;
+                if (Keys().TryGetValue(KeySlot(c), out localKey) && !String.IsNullOrWhiteSpace(localKey)) headers["Authorization"] = "Bearer " + localKey;
+            }
+            else headers["Authorization"] = "Bearer " + Key(id);
+            var json = Post(baseUrl + "/chat/completions", new Dictionary<string, object> { { "model", Model(c) }, { "messages", messages } }, headers, 60000);
             var choice = List(json, "choices").Select(Dict).FirstOrDefault();
             return choice == null ? "" : Get(Dict(Get(choice, "message")), "content") as string ?? "";
         }
@@ -174,6 +217,7 @@ namespace Notewll
             if (!String.IsNullOrEmpty(testBase)) { var u = new Uri(url); url = testBase.TrimEnd('/') + "/" + u.Host + u.PathAndQuery; }
             var request = (HttpWebRequest)WebRequest.Create(url);
             request.Method = "POST"; request.ContentType = "application/json"; request.Timeout = request.ReadWriteTimeout = timeout; request.UserAgent = "Notewll";
+            if (request.RequestUri.IsLoopback) { request.Proxy = null; request.AllowAutoRedirect = false; }
             foreach (var h in headers) request.Headers[h.Key] = h.Value;
             byte[] data = Encoding.UTF8.GetBytes(new JavaScriptSerializer { MaxJsonLength = Int32.MaxValue }.Serialize(body));
             try
@@ -189,7 +233,7 @@ namespace Notewll
                 string detail = ""; try { using (var reader = new StreamReader(response.GetResponseStream())) detail = reader.ReadToEnd(); } catch { }
                 var m = Regex.Match(detail, "\"message\"\\s*:\\s*\"([^\"]{1,240})");
                 int code = (int)response.StatusCode;
-                throw new IOException(code == 401 || code == 403 ? "The API key was rejected. Check it in Preferences > Writing." : code == 429 ? "The AI provider is rate limiting or out of credit. Try again later." : new Uri(url).Host + " returned " + code + (m.Success ? ": " + m.Groups[1].Value : "."));
+                throw new IOException(code == 401 || code == 403 ? "The API key was rejected. Check it in Preferences > AI prompts." : code == 429 ? "The AI provider is rate limiting or out of credit. Try again later." : new Uri(url).Host + " returned " + code + (m.Success ? ": " + m.Groups[1].Value : "."));
             }
         }
         static Dictionary<string, object> Dict(object o) { return o as Dictionary<string, object> ?? new Dictionary<string, object>(); }

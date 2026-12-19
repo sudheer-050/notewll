@@ -27,9 +27,10 @@ if ($Feature -eq 'Enhanced' -or $IncludeEnhanced) {
     if ($LASTEXITCODE -ne 0) { throw 'Enhanced meeting speech models could not be prepared.' }
 }
 if ($Feature -eq 'Multilingual') {
-    & $python -m pip install 'setuptools>=77.0.3,<81' openai-whisper 'resemblyzer==0.1.4'
+    # Only Whisper: speaker matching (resemblyzer) belongs to enhanced meeting speech and needs a C compiler on newer Pythons.
+    & $python -m pip install 'setuptools>=77.0.3,<81' openai-whisper
     if ($LASTEXITCODE -ne 0) { throw 'Multilingual speech dependencies could not be installed.' }
     & $python -c "import whisper; whisper.load_model('base', device='cpu')"
     if ($LASTEXITCODE -ne 0) { throw 'The local multilingual model could not be prepared.' }
 }
-Write-Output 'Optional speech is ready. Enable the feature in Preferences > Writing, then save.'
+Write-Output 'Optional speech is ready. Turn the feature on in Preferences > Speech, then save.'

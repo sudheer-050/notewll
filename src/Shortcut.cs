@@ -55,10 +55,21 @@ namespace Notewll
         readonly HashSet<int> swallowed = new HashSet<int>();
         public bool Active { get; private set; }
         public void Reset() { held.Clear(); swallowed.Clear(); Active = false; }
+        // True when this new key press is part of the binding but does not complete it yet.
+        public bool Starts(HashSet<int> binding, int key)
+        {
+            key = Shortcut.Normalize(key);
+            return !Active && !held.Contains(key) && binding.Contains(key) && held.IsSubsetOf(binding) && held.Count + 1 < binding.Count;
+        }
+        // Also hide the release of a key whose press was already held back from the app.
+        public void Swallow(int key) { swallowed.Add(Shortcut.Normalize(key)); }
         // Returns start/stop transitions separately from whether Windows should receive this event.
-        public bool Feed(HashSet<int> binding, int key, bool down, out int transition)
+        public bool Feed(HashSet<int> binding, int key, bool down, out int transition, Func<int, bool> stillDown = null)
         {
             key = Shortcut.Normalize(key); transition = 0;
+            // A release can be missed (for example while an administrator window has focus). Forget keys that are
+            // no longer physically down, or that one stuck key blocks the shortcut until it is pressed again.
+            if (down && stillDown != null) held.RemoveWhere(k => k != key && !stillDown(k));
             if (down) held.Add(key); else held.Remove(key);
             bool consume = swallowed.Contains(key);
             if (!Active && down && held.SetEquals(binding))

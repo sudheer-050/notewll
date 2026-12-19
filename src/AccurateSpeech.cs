@@ -32,7 +32,7 @@ namespace Notewll
                 try
                 {
                     string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine", "accurate_worker.py");
-                    if (!File.Exists(config.QualityPython) || !File.Exists(script)) throw new SttException("Set up accurate speech in Preferences > Storage > Optional features, then enable it in Writing.");
+                    if (!File.Exists(config.QualityPython) || !File.Exists(script)) throw new SttException("Download Accurate English dictation in Preferences > Optional features, then turn it on in Preferences > Speech.");
                     if (worker != null && python != config.QualityPython) Stop();
                     if (worker == null || worker.HasExited)
                     {

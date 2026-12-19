@@ -108,11 +108,11 @@ namespace Notewll
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hwnd, int index);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
         public string AppName; public IntPtr Window, Focus, Caret; public int Epoch; public System.Drawing.Rectangle CaretBounds;
-        public static HandsFreeTarget Capture(int epoch)
+        public static HandsFreeTarget Capture(int epoch, IntPtr allowedOwnWindow = default(IntPtr))
         {
             IntPtr window = Native.GetForegroundWindow(); uint process;
             uint thread = GetWindowThreadProcessId(window, out process);
-            if (window == IntPtr.Zero || thread == 0 || process == Process.GetCurrentProcess().Id) return null;
+            if (window == IntPtr.Zero || thread == 0 || process == Process.GetCurrentProcess().Id && window != allowedOwnWindow) return null;
             var info = new GuiInfo { size = Marshal.SizeOf(typeof(GuiInfo)) };
             if (!GetGUIThreadInfo(thread, ref info) || info.focus == IntPtr.Zero) return null;
             var name = new System.Text.StringBuilder(128); GetClassName(info.focus, name, name.Capacity);
@@ -161,14 +161,17 @@ namespace Notewll
     sealed class HandsFreeSession : IDisposable
     {
         readonly BlockingCollection<HandsFreePhrase> pending = new BlockingCollection<HandsFreePhrase>(1);
-        readonly HandsFreeBuffer buffer = new HandsFreeBuffer(); readonly object gate = new object();
+        readonly HandsFreeBuffer buffer = new HandsFreeBuffer();
+        readonly object gate = new object();
+        readonly Func<bool> paused;
         readonly Config config; readonly MyVoiceProfile profile; readonly Func<HandsFreeTarget> target;
         readonly Action<HandsFreePhrase, string> accepted; readonly Action<string, bool> feedback;
         MicRecorder mic; volatile bool disposed; int busy;
         public int Level { get { return mic == null ? 0 : mic.SoundLevel; } }
-        public HandsFreeSession(Config config, MyVoiceProfile profile, Func<HandsFreeTarget> target, Action<HandsFreePhrase, string> accepted, Action<string, bool> feedback)
+        public HandsFreeSession(Config config, MyVoiceProfile profile, Func<HandsFreeTarget> target, Action<HandsFreePhrase, string> accepted, Action<string, bool> feedback, Func<bool> paused = null)
         {
             this.config = config.Copy(); this.profile = profile; this.target = target; this.accepted = accepted; this.feedback = feedback;
+            this.paused = paused;
         }
         public void Start() { mic = new MicRecorder(config.Microphone, Feed); try { mic.Start(); Task.Run((Action)Process); } catch { mic.Dispose(); mic = null; throw; } }
         void Feed(byte[] pcm)
@@ -176,7 +179,7 @@ namespace Notewll
             if (disposed) return;
             lock (gate) {
                 // Inference backpressure drops new audio instead of accumulating ambient speech.
-                if (Volatile.Read(ref busy) != 0) { buffer.DropUntilSilence(); return; }
+                if (Volatile.Read(ref busy) != 0 || paused != null && paused()) { buffer.DropUntilSilence(); return; }
                 for (int i = 0; i + 640 <= pcm.Length; i += 640) {
                     var frame = new byte[640]; Buffer.BlockCopy(pcm, i, frame, 0, 640);
                     var phrase = buffer.Frame(frame, target());
@@ -188,12 +191,13 @@ namespace Notewll
         {
             foreach (var phrase in pending.GetConsumingEnumerable()) {
                 try {
-                    if (disposed || !phrase.Target.Same(target())) continue;
+                    if (disposed || paused != null && paused() || !phrase.Target.Same(target())) continue;
                     feedback("Checking voice - no text is sent yet", false);
                     if (!MyVoiceMatcher.Accept(config, profile, phrase.Pcm)) { feedback("Voice not matched - phrase discarded", false); continue; }
                     if (disposed || !phrase.Target.Same(target())) continue;
-                    string text = SmartCleanup.Complete(config, SpeechEngine.Transcribe(config, MicRecorder.ToWav(phrase.Pcm)), 4000);
-                    if (!disposed && phrase.Target.Same(target()) && !String.IsNullOrWhiteSpace(text)) accepted(phrase, text);
+                    string text = SpeechEngine.Transcribe(config, MicRecorder.ToWav(phrase.Pcm));
+                    if (paused == null) text = SmartCleanup.Complete(config, text, 4000);
+                    if (!disposed && (paused == null || !paused()) && phrase.Target.Same(target()) && !String.IsNullOrWhiteSpace(text)) accepted(phrase, text);
                 } catch (Exception ex) { if (!disposed) feedback("Hands-free paused: " + ex.Message, true); return; }
                 finally { Array.Clear(phrase.Pcm, 0, phrase.Pcm.Length); Interlocked.Exchange(ref busy, 0); }
             }

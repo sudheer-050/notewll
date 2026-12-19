@@ -167,7 +167,7 @@ namespace Notewll
                         CapturePopup(menu.Handle, root, theme + "-dropdown-Create"); menu.Close();
                     }
                     hub.ShowPage("Style"); CaptureChoice((ComboBox)Field(hub, "correctionMode"), root, theme + "-dropdown-Cleanup");
-                    hub.ShowPage("Preferences"); hub.SelectSettingsCategory("Recording"); CaptureChoice((ComboBox)Field(hub, "speechLanguage"), root, theme + "-dropdown-Language");
+                    hub.ShowPage("Preferences"); hub.SelectSettingsCategory("Speech"); CaptureChoice((ComboBox)Field(hub, "speechLanguage"), root, theme + "-dropdown-Language");
                     hub.ShowPage("Notes");
                     using (var menu = DialogUi.PopupMenu()) { menu.Items.Add("Open note"); menu.Items.Add("Copy text"); menu.Show(hub, new Point(hub.ClientSize.Width / 2, hub.ClientSize.Height / 2)); Application.DoEvents(); if (menu.BackColor != ThemeColors.Card || menu.ForeColor != ThemeColors.Ink) throw new Exception("Context menu has mismatched theme colors."); menu.Close(); }
                     string dialogPrefix = theme + "-dialog-"; hub.Size = normal;

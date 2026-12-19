@@ -115,7 +115,7 @@ namespace Notewll
                 float scale = Height / 34f;
                 int inset = (int)(16 * scale), iconWidth = (int)(20 * scale);
                 var color = SystemInformation.HighContrast && Selected ? SystemColors.HighlightText : Selected ? ThemeColors.Accent : ThemeColors.Muted;
-                using (var iconFont = new Font("Segoe MDL2 Assets", 11)) TextRenderer.DrawText(e.Graphics, NavigationIcon, iconFont, new Rectangle(inset, 0, iconWidth, Height), color, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
+                using (var iconFont = new Font("Segoe MDL2 Assets", Font.SizeInPoints * 1.1f)) TextRenderer.DrawText(e.Graphics, NavigationIcon, iconFont, new Rectangle(inset, 0, iconWidth, Height), color, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
                 textBounds = new Rectangle((int)(48 * scale), 0, Math.Max(1, Width - (int)(56 * scale)), Height);
             }
             TextRenderer.DrawText(e.Graphics, Text, Font, textBounds,
@@ -140,6 +140,10 @@ namespace Notewll
         readonly HubButton[] navigation = new HubButton[8];
         readonly HubButton hotkey = new HubButton();
         readonly HubButton savePinned = new HubButton { Text = "Save preferences", Primary = true, Left = 18, Width = 158, Height = 38, Visible = false };
+        readonly Surface editModePanel = new Surface { Left = 18, Width = 158, Height = 122, Visible = false, AccessibleName = "Notewll Edit" };
+        readonly EditModeChoice[] editModeChoices = new EditModeChoice[3];
+        bool editModeVisible, updatingEditMode;
+        internal Action<EditMode> SelectEditMode;
         readonly Label sidebarStatus = new Label { Left = 20, Width = 154, Height = 44, Visible = false, Font = new Font("Segoe UI", 8), ForeColor = Color.FromArgb(61, 115, 90), AutoEllipsis = true };
         readonly System.Collections.Generic.HashSet<int> capturedKeys = new System.Collections.Generic.HashSet<int>();
         string selectedShortcut, selectedNoteShortcut, selectedMeetingShortcut, selectedPromptShortcut;
@@ -226,6 +230,17 @@ namespace Notewll
             Controls.Add(host); Controls.Add(sidebar);
             sidebar.Paint += (s, e) => { using (var pen = new Pen(ThemeColors.Border)) e.Graphics.DrawLine(pen, sidebar.Width - 1, 0, sidebar.Width - 1, sidebar.Height); };
             Brand(sidebar); sidebar.Controls.Add(savePinned); sidebar.Controls.Add(sidebarStatus); savePinned.Click += (s, e) => SavePreferences();
+            Label(editModePanel, "Notewll Edit", 12, 8, 134, 18, 9, true, Ink);
+            var modeIcons = new[] { "\uE720", "\uE8BD", "\uE943" };
+            for (int index = 0; index < editModeChoices.Length; index++)
+            {
+                var mode = (EditMode)index;
+                var choice = new EditModeChoice(mode.ToString(), modeIcons[index]) { Bounds = new Rectangle(6, 29 + index * 29, 146, 28), TabIndex = index };
+                choice.CheckedChanged += (s, e) => { if (choice.Checked && !updatingEditMode && SelectEditMode != null) SelectEditMode(mode); };
+                editModeChoices[index] = choice;
+                editModePanel.Controls.Add(choice);
+            }
+            sidebar.Controls.Add(editModePanel);
             string[] names = { "Home", "Playground", "Preferences", "Help", "Notes", "Dictionary", "Snippets", "Style" };
             for (int i = 0; i < names.Length; i++)
             {
@@ -266,11 +281,11 @@ namespace Notewll
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += SystemThemeChanged;
             foreach (var page in pages) foreach (Control control in page.Controls) control.Tag = control.Bounds;
             ResumeLayout(true);
-            using (var graphics = CreateGraphics())
-            {
-                uiScale = graphics.DpiX / 96f;
-                if (uiScale != 1) Scale(new SizeF(uiScale, uiScale));
-            }
+            systemUiScale = Math.Max(96u, GetDpiForSystem()) / 96f;
+            uiScale = WindowDpi(Handle) / 96f;
+            if (uiScale != 1) Scale(new SizeF(uiScale, uiScale));
+            if (uiScale != systemUiScale) ScaleHubFonts();
+            monitorScaleReady = true;
             FitToScreen();
             Shown += (sender, args) => FitToScreen();
             foreach (var page in pages) page.Resize += (s, e) => LayoutPage((Panel)s);
@@ -344,7 +359,7 @@ namespace Notewll
         {
             var p = pages[3]; Heading(p, "Help", "Choose what you need help with.");
             var card = Card(p, 100, 350);
-            Button(card, "Text is not appearing", 22, 20, 290, (s, e) => MessageBox.Show(this, "Click the target field first. Try the edge toolbar or your dictation key. For terminals, choose a paste method in Writing. Windows may block typing into an administrator window. Your recovered text is available from the system tray.", "Typing into another app"));
+            Button(card, "Text is not appearing", 22, 20, 290, (s, e) => MessageBox.Show(this, "Click the target field first. Try the edge toolbar or your dictation key. For terminals, choose a paste method in Preferences > Writing. Windows may block typing into an administrator window. Your recovered text is available from the system tray.", "Typing into another app"));
             Button(card, "No microphone sound", 22, 70, 290, (s, e) => { ShowPage("Preferences"); SelectSettingsCategory("Recording"); });
             Button(card, "No meeting audio", 22, 120, 290, (s, e) => { ShowPage("Notes"); notes.ShowRecordingHelp(); });
             recoverButton = Button(card, "Recover a dictation", 22, 170, 290, (s, e) => { if (OpenRecovery != null) OpenRecovery(); });
@@ -386,9 +401,22 @@ namespace Notewll
             if (localFooter == null) return;
             // Bottom of the sidebar: Google account, then the privacy footer, then the pinned Save button above them.
             if (sidebarGoogle != null) sidebarGoogle.Top = sidebar.ClientSize.Height - (int)(46 * uiScale);
-            localFooter.Top = sidebar.ClientSize.Height - (int)(122 * uiScale);
-            privacyFooter.Top = sidebar.ClientSize.Height - (int)(95 * uiScale);
-            savePinned.Top = sidebar.ClientSize.Height - (int)(175 * uiScale); sidebarStatus.Top = sidebar.ClientSize.Height - (int)(225 * uiScale);
+            // On short screens keep everything below the navigation instead of sliding over it.
+            int height = sidebar.ClientSize.Height, navBottom = navigation.Where(b => b != null && b != navigation[1]).Select(b => b.Bottom).DefaultIfEmpty(0).Max() + (int)(12 * uiScale);
+            if (editModeVisible) editModePanel.Top = navBottom;
+            int minSaveTop = (editModeVisible ? editModePanel.Bottom : navBottom) + (int)(50 * uiScale);
+            savePinned.Top = Math.Max(height - (int)(175 * uiScale), minSaveTop); sidebarStatus.Top = savePinned.Top - (int)(50 * uiScale);
+            localFooter.Top = Math.Max(height - (int)(122 * uiScale), savePinned.Bottom + (int)(10 * uiScale));
+            privacyFooter.Top = localFooter.Top + (int)(27 * uiScale);
+            localFooter.Visible = privacyFooter.Visible = privacyFooter.Bottom <= height;
+        }
+        internal void SetEditMode(bool enabled, EditMode mode)
+        {
+            updatingEditMode = true;
+            try { editModeChoices[(int)mode].Checked = true; }
+            finally { updatingEditMode = false; }
+            editModeVisible = editModePanel.Visible = enabled;
+            LayoutFooter();
         }
         void LayoutTranscript(Surface card)
         {
@@ -448,10 +476,10 @@ namespace Notewll
                 Result.CheckUpdatesOnStart = updateOnStart.Checked; Result.WritingStyle = writingStyle.Text;
                 Result.MeetingReminders = meetingReminders.Checked; Result.AutoRecordMeetings = autoRecordMeetings.Checked; SavePromptSettings(Result); Result.RichSnippetPaste = richSnippetPaste.Checked;
                 Result.SpeechLanguage = SpeechLanguages.Codes[speechLanguage.SelectedIndex];
-                if (Result.SpeechLanguage != "en" && !SpeechLanguages.Ready(Result)) throw new InvalidOperationException("Install multilingual speech in Storage > Optional features before selecting this language.");
+                if (Result.SpeechLanguage != "en" && !SpeechLanguages.Ready(Result)) throw new InvalidOperationException("Download Other languages in Preferences > Optional features before choosing this language.");
                 Result.CleanupLevel = correctionMode.SelectedIndex == 2 ? "Light" : "Standard"; Result.AppStylesEnabled = appStyles.Checked; Result.AppWritingStyles = appStyleDraft;
                 Result.Personalization = pendingRules; Result.Theme = Convert.ToString(themeChoice.SelectedItem); Result.ShowToolbar = toolbarChoice.Checked; Result.ShowVoiceIndicator = indicatorChoice.Checked; Result.ReducedMotion = motionChoice.Checked; Result.ReduceNoise = noiseChoice.Checked;
-                var ballDraft=BallDraft(); Result.BallAppearance=ballDraft.BallAppearance; Result.BallGravity=ballDraft.BallGravity;
+                var ballDraft=BallDraft(); Result.BallAppearance=ballDraft.BallAppearance; Result.BallGravity=ballDraft.BallGravity; Result.BallMovement=ballDraft.BallMovement;
                 Result.BallColorMode=ballDraft.BallColorMode; Result.BallColor1=ballDraft.BallColor1; Result.BallColor2=ballDraft.BallColor2; Result.BallGradientAngle=ballDraft.BallGradientAngle;
                 Result.BallSizePercent=ballDraft.BallSizePercent; Result.BallExpandedSizePercent=ballDraft.BallExpandedSizePercent; Result.BallImagePath=ballDraft.BallImagePath;
                 Result.Validate(); string warning = Shortcut.Warning(Result.Hotkey, Result.NotesHotkey) ?? Shortcut.Warning(Result.NotesHotkey, Result.MeetingHotkey) ?? Shortcut.Warning(Result.MeetingHotkey, Result.Hotkey); if (warning != null && MessageBox.Show(this, warning + "\nSave these shortcuts anyway?", "Shortcut warning", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return; if (OnSaved != null) OnSaved(Result); source = Result; dirty = false; savePinned.Text = "Save preferences"; ThemeColors.Apply(this, source.Theme); if (notes != null) notes.UpdateConfig(Result); RefreshHome(); saved.Text = "Saved. Your next dictation uses these preferences.";
@@ -535,6 +563,11 @@ namespace Notewll
             catch (InvalidOperationException) { } // Closing the app while a local request completes.
         }
         void SystemThemeChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e) { Post(() => { ThemeColors.Apply(this, themeChoice.SelectedItem as string ?? source.Theme); }); }
-        protected override void Dispose(bool disposing) { if (disposing) { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemThemeChanged; StopTest(); poll.Dispose(); } base.Dispose(disposing); }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { Microsoft.Win32.SystemEvents.UserPreferenceChanged -= SystemThemeChanged; StopTest(); poll.Dispose(); }
+            base.Dispose(disposing);
+            if (disposing) { foreach (var fonts in monitorFonts.Values) foreach (var font in fonts.Values) font.Dispose(); monitorFonts.Clear(); }
+        }
     }
 }

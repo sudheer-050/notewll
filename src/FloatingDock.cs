@@ -61,6 +61,13 @@ namespace Notewll
                 pen.StartCap = pen.EndCap = LineCap.Round; pen.LineJoin = LineJoin.Round;
                 if (Working) { g.DrawArc(pen, 11, 11, 22, 22, 25, 280); g.DrawLine(pen, 19, 19, 25, 25); g.DrawLine(pen, 25, 19, 19, 25); }
                 else if (Active) { using (var path = Surface.Shape(new RectangleF(15, 15, 14, 14), 3)) using (var fill = new SolidBrush(ink)) g.FillPath(fill, path); }
+                else if (Symbol != null && Symbol.Length == 1)
+                {
+                    using (var font = new Font("Segoe UI", 20, FontStyle.Bold, GraphicsUnit.Pixel))
+                    using (var brush = new SolidBrush(ink))
+                    using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                        g.DrawString(Symbol, font, brush, new PointF(22, 22), format);
+                }
                 else if (Symbol == "microphone")
                 {
                     using (var path = Surface.Shape(new RectangleF(18, 10, 8, 16), 4)) g.DrawPath(pen, path);
@@ -94,6 +101,7 @@ namespace Notewll
     {
         readonly DockButton write = new DockButton { Text = "Dictate", AccessibleName = "Toggle dictation" }, note = new DockButton { Text = "Note", AccessibleName = "Toggle personal note" }, meeting = new DockButton { Text = "Meeting", AccessibleName = "Toggle meeting note" };
         readonly DockButton handsFree = new DockButton { Text = "Hands-free", AccessibleName = "Start hands-free listening", Symbol = "handsfree" };
+        readonly DockButton editMode = new DockButton { Text = "Notewll Edit mode", Visible = false, Symbol = "R" };
         readonly ToolTip actionTips = new ToolTip();
         readonly Panel grip = new Panel { Cursor = Cursors.SizeAll, BackColor = Color.Transparent };
         readonly BallPhysics ball = new BallPhysics();
@@ -107,6 +115,7 @@ namespace Notewll
         readonly Timer hover = new Timer { Interval = 15 };
         readonly Timer morphAnimation = new Timer { Interval = 15 };
         float morph;
+        double morphTime;
         int dockEdge; // left, right, top, bottom
         PointF fanCenter;
         int trayDiameter;
@@ -123,18 +132,23 @@ namespace Notewll
         int idleDiameter=28;
         float expandedScale=1;
         Bitmap skin=(Bitmap)BallCatalog.Texture("Moon").Clone();
+        int skinVersion;
+        // The ball drawn once per frame; the window and every button behind-paint copy from it instead of
+        // rotating and scaling the texture again for each of them.
+        Bitmap surfaceCache; string surfaceKey;
         internal string Appearance { get; private set; }
         internal string Gravity { get; private set; }
         internal void ConfigureBall(Config config)
         {
             ConfigureBall(config.BallAppearance,config.BallGravity);
-            var next=BallCatalog.Texture(config); skin.Dispose(); skin=next; idleDiameter=BallCatalog.Diameter(config); expandedScale=config.BallExpandedSizePercent/100f; SetExpanded(expanded,true);
+            ball.Sticky=config.BallMovement==BallCatalog.Stick;
+            var next=BallCatalog.Texture(config); skin.Dispose(); skin=next; skinVersion++; idleDiameter=BallCatalog.Diameter(config); expandedScale=config.BallExpandedSizePercent/100f; SetExpanded(expanded,true);
         }
         internal void ConfigureBall(string appearance,string gravity)
         {
             if(Array.IndexOf(BallCatalog.Appearances,appearance)<0 || Array.IndexOf(BallCatalog.Gravities,gravity)<0) throw new ArgumentException("Unknown ball preference.");
             if(falling.Enabled) FinishFall();
-            profile=BallCatalog.Profile(appearance); var next=BallCatalog.Texture(new Config { BallAppearance=appearance }); skin.Dispose(); skin=next;
+            profile=BallCatalog.Profile(appearance); var next=BallCatalog.Texture(new Config { BallAppearance=appearance }); skin.Dispose(); skin=next; skinVersion++;
             idleDiameter=profile.Diameter; expandedScale=1;
             Appearance=appearance; Gravity=gravity; rotation=0;
             ball.Configure(appearance,gravity); SetExpanded(expanded,true);
@@ -142,7 +156,8 @@ namespace Notewll
         float dpi = 1;
         Point restingPosition;
         Point dragStart, locationStart;
-        public Action ToggleWrite, ToggleNote, ToggleMeeting, ToggleHandsFree, CancelWrite;
+        public Action ToggleWrite, ToggleNote, ToggleMeeting, ToggleHandsFree, CancelWrite, ChooseEditMode;
+        bool showEditMode;
         bool processingDictation, enabled = true;
         public string VisibilityDescription { get { return !enabled ? "Hidden in preferences" : snoozedUntil != DateTime.MinValue ? "Hidden until " + snoozedUntil.ToString("t") : "Ready on the screen edge"; } }
         DateTime snoozedUntil;
@@ -151,6 +166,8 @@ namespace Notewll
         {
             Text = "Notewll toolbar"; Icon = AppLogo.Icon; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true; AutoScaleMode = AutoScaleMode.None; BackColor = DockButton.Canvas; DoubleBuffered = true; Opacity = .96; ClientSize = new Size(28, 28); StartPosition = FormStartPosition.Manual;
             Controls.AddRange(new Control[] { grip, write, note, meeting, handsFree });
+            editMode.Click += (s, e) => { if (ChooseEditMode != null) ChooseEditMode(); };
+            editMode.MouseLeave += (s, e) => CheckHover();
             handsFree.Click += (s, e) => { if (ToggleHandsFree != null) ToggleHandsFree(); };
             actionTips.SetToolTip(write, "Dictate"); actionTips.SetToolTip(note, "Personal note"); actionTips.SetToolTip(meeting, "Meeting"); actionTips.SetToolTip(handsFree, "Start hands-free listening - enrolled voice only");
             write.Click += (s, e) => { if (processingDictation) { if (CancelWrite != null) CancelWrite(); } else if (ToggleWrite != null) ToggleWrite(); };
@@ -188,6 +205,19 @@ namespace Notewll
             SetExpanded(false, true); hover.Start();
         }
         public void Reveal() { enabled = true; snoozedUntil = DateTime.MinValue; Show(); }
+        internal void SetEditMode(bool available, EditMode mode)
+        {
+            if (showEditMode != available)
+            {
+                showEditMode = available;
+                if (available) Controls.Add(editMode); else Controls.Remove(editMode);
+                SetExpanded(expanded, true);
+            }
+            editMode.Symbol = mode.ToString().Substring(0, 1);
+            editMode.AccessibleName = "Notewll Edit mode: " + mode;
+            actionTips.SetToolTip(editMode, "Notewll Edit: " + mode + " · change mode");
+            editMode.Invalidate();
+        }
         public void SetVisibility(bool value) { enabled = value; snoozedUntil = DateTime.MinValue; if (enabled) Show(); else Hide(); }
         public void Configure(bool reduced) { reducedMotion = reduced; if (reduced && falling.Enabled) FinishFall(); if (reduced) SetExpanded(expanded, true); UpdateSignalTimer(); }
         void UpdateSignalTimer()
@@ -219,9 +249,11 @@ namespace Notewll
         void AdvanceMorph()
         {
             float target = expanded ? 1 : 0;
-            morph = Math.Max(0, Math.Min(1, morph + (expanded ? .04f : -.055f)));
+            // Advance by elapsed time, not by tick count: ticks run late while the window resizes and redraws.
+            double now = motionClock.Elapsed.TotalSeconds; float dt = (float)Math.Min(.1, Math.Max(0, now - morphTime)); morphTime = now;
+            morph = Math.Max(0, Math.Min(1, morph + (expanded ? dt / .18f : -dt / .15f)));
             LayoutDock();
-            if (morph == target) morphAnimation.Stop();
+            if (morph == target) { morphAnimation.Stop(); Invalidate(true); } // final frame at full quality
         }
         internal void SetExpanded(bool value, bool force = false)
         {
@@ -231,7 +263,7 @@ namespace Notewll
             {
                 morphAnimation.Stop(); morph = value ? 1 : 0; LayoutDock();
             }
-            else morphAnimation.Start();
+            else { if (!morphAnimation.Enabled) morphTime = motionClock.Elapsed.TotalSeconds; morphAnimation.Start(); }
         }
         void LayoutDock()
         {
@@ -245,40 +277,41 @@ namespace Notewll
             trayDiameter = Px(diameter);
             bool side = dockEdge < 2;
             int depth = (int)Math.Round(trayDiameter * (1 - .5f * eased));
-            ClientSize = signalMode != 0 ? new Size(trayDiameter, trayDiameter)
+            var frame = signalMode != 0 ? new Size(trayDiameter, trayDiameter)
                 : side ? new Size(depth, trayDiameter) : new Size(trayDiameter, depth);
             float centerInset = trayDiameter / 2f * (1 - eased);
-            fanCenter = signalMode != 0 ? new PointF(Width / 2f, Height / 2f)
-                : new PointF(dockEdge == 0 ? centerInset : dockEdge == 1 ? Width - centerInset : Width / 2f,
-                    dockEdge == 2 ? centerInset : dockEdge == 3 ? Height - centerInset : Height / 2f);
+            fanCenter = signalMode != 0 ? new PointF(frame.Width / 2f, frame.Height / 2f)
+                : new PointF(dockEdge == 0 ? centerInset : dockEdge == 1 ? frame.Width - centerInset : frame.Width / 2f,
+                    dockEdge == 2 ? centerInset : dockEdge == 3 ? frame.Height - centerInset : frame.Height / 2f);
             grip.Visible = false;
-            var buttons = new[] { write, note, meeting, handsFree };
+            editMode.Visible = false;
+            var buttons = showEditMode ? new[] { write, note, editMode, meeting, handsFree } : new[] { write, note, meeting, handsFree };
             float inward = dockEdge == 0 ? 0 : dockEdge == 1 ? 180 : dockEdge == 2 ? 90 : -90;
             for (int i = 0; i < buttons.Length; i++)
             {
                 buttons[i].Visible = morph > 0 && signalMode == 0;
                 // Dots travel out first, then unfurl into their action glyphs.
                 buttons[i].Morph = Math.Max(0, Math.Min(1, (morph - .25f) / .65f));
-                double angle = (inward + (i - (buttons.Length - 1) / 2f) * (124f / (buttons.Length - 1))) * Math.PI / 180;
+                double angle = (inward + (i - (buttons.Length - 1) / 2f) * ((showEditMode ? 148f : 124f) / (buttons.Length - 1))) * Math.PI / 180;
                 float startX = fanCenter.X + Px((int)Math.Round((i - (buttons.Length - 1) / 2f) * 5));
                 float startY = fanCenter.Y;
                 float endX = fanCenter.X + BallCatalog.FanRadius*expandedScale*dpi * (float)Math.Cos(angle);
                 float endY = fanCenter.Y + BallCatalog.FanRadius*expandedScale*dpi * (float)Math.Sin(angle);
-                int buttonSize = Px((int)Math.Round(6 + (BallCatalog.TileDiameter*expandedScale-6) * eased));
+                int buttonSize = Px((int)Math.Round(6 + ((showEditMode ? 29 : BallCatalog.TileDiameter)*expandedScale-6) * eased));
                 buttons[i].SetBounds((int)Math.Round(startX + (endX - startX) * eased - buttonSize / 2f),
                     (int)Math.Round(startY + (endY - startY) * eased - buttonSize / 2f), buttonSize, buttonSize);
             }
-            var position = new Point(restingPosition.X + Px(idleDiameter/2) - Width / 2, restingPosition.Y + Px(idleDiameter/2) - Height / 2);
+            var position = new Point(restingPosition.X + Px(idleDiameter/2) - frame.Width / 2, restingPosition.Y + Px(idleDiameter/2) - frame.Height / 2);
             if (dockEdge == 0) position.X = area.Left;
-            else if (dockEdge == 1) position.X = area.Right - Width;
+            else if (dockEdge == 1) position.X = area.Right - frame.Width;
             else if (dockEdge == 2) position.Y = area.Top;
-            else position.Y = area.Bottom - Height;
-            Location = Clamp(position, area, Size);
+            else position.Y = area.Bottom - frame.Height;
+            Bounds = new Rectangle(Clamp(position, area, frame), frame);
             var oldRegion = Region;
             using (var shape = new GraphicsPath())
             {
                 shape.AddEllipse(fanCenter.X - trayDiameter / 2f, fanCenter.Y - trayDiameter / 2f, trayDiameter, trayDiameter);
-                var region = new Region(shape); region.Intersect(ClientRectangle); Region = region;
+                var region = new Region(shape); region.Intersect(new Rectangle(Point.Empty, frame)); Region = region;
             }
             if (oldRegion != null) oldRegion.Dispose();
             Invalidate(true);
@@ -297,17 +330,35 @@ namespace Notewll
         protected override void OnPaintBackground(PaintEventArgs e) { PaintSurface(e.Graphics, Point.Empty); }
         internal void PaintSurface(Graphics graphics, Point offset)
         {
-            var state = graphics.Save();
-            graphics.TranslateTransform(-offset.X, -offset.Y);
-            using (var background = new SolidBrush(signalMode != 0 ? Color.FromArgb(39,43,49) : DockButton.Canvas))
-                graphics.FillRectangle(background, ClientRectangle);
-            if (signalMode == 0)
+            int w = ClientSize.Width, h = ClientSize.Height;
+            if (w <= 0 || h <= 0) return;
+            bool moving = morphAnimation.Enabled || falling.Enabled || dragging;
+            string key = w + "x" + h + "|" + fanCenter.X + "," + fanCenter.Y + "|" + trayDiameter + "|" + rotation + "|" + signalMode + "|" + moving + "|" + skinVersion;
+            if (surfaceCache == null || surfaceKey != key)
             {
-                graphics.TranslateTransform(fanCenter.X,fanCenter.Y); graphics.RotateTransform(rotation); graphics.TranslateTransform(-fanCenter.X,-fanCenter.Y);
-                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.DrawImage(skin, new RectangleF(fanCenter.X - trayDiameter / 2f,
-                    fanCenter.Y - trayDiameter / 2f, trayDiameter, trayDiameter));
+                if (surfaceCache == null || surfaceCache.Width != w || surfaceCache.Height != h)
+                {
+                    if (surfaceCache != null) surfaceCache.Dispose();
+                    surfaceCache = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                }
+                using (var g = Graphics.FromImage(surfaceCache))
+                {
+                    using (var background = new SolidBrush(signalMode != 0 ? Color.FromArgb(39,43,49) : DockButton.Canvas))
+                    { g.CompositingMode = CompositingMode.SourceCopy; g.FillRectangle(background, 0, 0, w, h); g.CompositingMode = CompositingMode.SourceOver; }
+                    if (signalMode == 0)
+                    {
+                        g.TranslateTransform(fanCenter.X,fanCenter.Y); g.RotateTransform(rotation); g.TranslateTransform(-fanCenter.X,-fanCenter.Y);
+                        // Full quality once still; a cheaper filter keeps frames smooth while it moves.
+                        g.InterpolationMode = moving ? InterpolationMode.Bilinear : InterpolationMode.HighQualityBicubic;
+                        g.DrawImage(skin, new RectangleF(fanCenter.X - trayDiameter / 2f,
+                            fanCenter.Y - trayDiameter / 2f, trayDiameter, trayDiameter));
+                    }
+                }
+                surfaceKey = key;
             }
+            var state = graphics.Save();
+            graphics.CompositingMode = CompositingMode.SourceCopy; graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+            graphics.DrawImage(surfaceCache, new Rectangle(-offset.X, -offset.Y, w, h), 0, 0, w, h, GraphicsUnit.Pixel);
             graphics.Restore(state);
         }
         protected override void OnPaint(PaintEventArgs e)
@@ -367,6 +418,7 @@ namespace Notewll
             Location=Clamp(new Point(center.X-Width/2,center.Y-Height/2),fallArea,Size);
             if (unchecked(Environment.TickCount-lastMotion)>100) releaseVelocity=PointF.Empty;
             ball.Reset(new PointF(Left,Top),releaseVelocity);
+            if(ball.Sticky) ball.AimAtNearestEdge(fallArea,Size,dpi);
             physicsTime=motionClock.Elapsed.TotalSeconds;
             if(reducedMotion) FinishFall(); else falling.Start();
         }
@@ -385,7 +437,8 @@ namespace Notewll
         {
             falling.Stop();
             var area=Screen.FromControl(this).WorkingArea;
-            restingPosition=new Point(Math.Max(area.Left+Px(3),Math.Min(area.Right-Width-Px(3),Left)),area.Bottom-Height);
+            restingPosition=ball.Sticky ? EdgePosition(Location,area,Size,Px(3)) // stays on the wall it hit, top included
+                : new Point(Math.Max(area.Left+Px(3),Math.Min(area.Right-Width-Px(3),Left)),area.Bottom-Height);
             SetExpanded(false,true);
             if(PositionSaved!=null) PositionSaved(restingPosition);
         }
@@ -450,6 +503,6 @@ namespace Notewll
             UpdateSignalTimer();
             grip.Invalidate(); write.Invalidate(); note.Invalidate(); meeting.Invalidate(); handsFree.Invalidate();
         }
-        protected override void Dispose(bool disposing) { if (disposing) { actionTips.Dispose(); skin.Dispose(); falling.Dispose(); hover.Dispose(); morphAnimation.Dispose(); signalAnimation.Dispose(); Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaysChanged; } base.Dispose(disposing); }
+        protected override void Dispose(bool disposing) { if (disposing) { editMode.Dispose(); actionTips.Dispose(); skin.Dispose(); if (surfaceCache != null) surfaceCache.Dispose(); falling.Dispose(); hover.Dispose(); morphAnimation.Dispose(); signalAnimation.Dispose(); Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= DisplaysChanged; } base.Dispose(disposing); }
     }
 }

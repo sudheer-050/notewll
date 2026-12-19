@@ -86,50 +86,54 @@ namespace Notewll
         }
         void BuildOrganizedPreferences()
         {
-            var p = pages[2]; Heading(p, "Preferences", "Recording, writing and storage - organized in one place.");
+            var p = pages[2]; Heading(p, "Preferences", "Shortcuts, speech, writing and everything else - in one place.");
             settingsTabs = new AppTabs { Left = 40, Top = 112, Width = 760, Height = 580, Font = Font }; p.Controls.Add(settingsTabs);
+            pendingRules = source.Copy().Personalization;
+            // Recording: what starts a recording, and which microphone it uses.
             var recording = SettingsTab("Recording");
             Label(recording, "Dictate (hold to record)", 20, 20, 240, 32, 11, true, Ink); hotkey.SetBounds(280, 16, 350, 40); recording.Controls.Add(hotkey);
             Label(recording, "Note (press to start / stop)", 20, 76, 240, 32, 11, true, Ink); noteShortcut.SetBounds(280, 72, 350, 40); recording.Controls.Add(noteShortcut);
             Label(recording, "Meeting (press to start / stop)", 20, 132, 240, 32, 11, true, Ink); meetingShortcut.SetBounds(280, 128, 350, 40); recording.Controls.Add(meetingShortcut);
-            hotkey.Anchor = noteShortcut.Anchor = meetingShortcut.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            recording.Layout += (s, e) => { int width = Math.Max(80, recording.ClientSize.Width - hotkey.Left - (int)(20 * uiScale)); hotkey.Width = noteShortcut.Width = meetingShortcut.Width = width; };
-            Label(recording, "Click a shortcut, press your keys, then release. Save preferences to apply.\nHands-free listening uses the ball or tray, without a shortcut.\nModifier keys can delay live typing until release.", 20, 184, 620, 65, 9, false, Muted);
-            Label(recording, "Microphone", 20, 260, 620, 25, 11, true, Ink); Setting(recording, mic, 292);
-            testMic.SetBounds(20, 338, 160, 36); recording.Controls.Add(testMic); meter.SetBounds(200, 350, 270, 12); recording.Controls.Add(meter);
-            micStatus.SetBounds(20, 386, 620, 44); recording.Controls.Add(micStatus);
-            Button(recording, "Windows microphone permissions", 20, 442, 294, (s, e) => OpenPermissionSettings());
-            testStt.Text = "Check speech engine"; testStt.SetBounds(332, 442, 200, 38); recording.Controls.Add(testStt);
-            Button(recording, "Get installer to repair", 20, 494, 260, (s, e) => ReleaseUpdates.OpenDownloads(this));
-            pendingRules = source.Copy().Personalization;
-            BuildSpeechLanguages(recording);
-            // AI prompt shortcut row under Meeting: move everything below it down one row.
-            foreach (Control control in recording.Controls) if (control.Top >= 180) control.Top += 56;
             Label(recording, "AI prompt (hold to record)", 20, 188, 240, 32, 11, true, Ink); promptShortcut.SetBounds(280, 184, 350, 40); recording.Controls.Add(promptShortcut);
-            promptShortcut.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            recording.Layout += (s, e) => promptShortcut.Width = hotkey.Width;
+            hotkey.Anchor = noteShortcut.Anchor = meetingShortcut.Anchor = promptShortcut.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            recording.Layout += (s, e) => { int width = Math.Max(80, recording.ClientSize.Width - hotkey.Left - (int)(20 * uiScale)); hotkey.Width = noteShortcut.Width = meetingShortcut.Width = promptShortcut.Width = width; };
+            Label(recording, "Click a shortcut, press your keys, then release. Save preferences to apply.\nHands-free listening uses the ball or tray, without a shortcut.\nModifier keys can delay live typing until release.", 20, 240, 620, 65, 9, false, Muted);
+            Label(recording, "Microphone", 20, 320, 620, 25, 11, true, Ink); Setting(recording, mic, 352);
+            testMic.SetBounds(20, 398, 160, 36); recording.Controls.Add(testMic); meter.SetBounds(200, 410, 270, 12); recording.Controls.Add(meter);
+            micStatus.SetBounds(20, 446, 620, 44); recording.Controls.Add(micStatus);
+            Button(recording, "Windows microphone permissions", 20, 498, 294, (s, e) => OpenPermissionSettings());
+            // Speech: language, engine choices and their downloads.
+            BuildSpeechTab();
+            // Writing: how text reaches the app you are using.
             var writing = SettingsTab("Writing");
             InitializeCorrectionModes();
-            Label(writing, "Insertion & local speech", 20, 12, 620, 24, 11, true, Ink);
-            Setting(writing, autoPaste, 48); Setting(writing, liveWriting, 84); Setting(writing, accurateMode, 120); Setting(writing, quality, 156);
-            Label(writing, "Paste method", 20, 206, 600, 26, 11, true, Ink); Setting(writing, pasteMethod, 238);
+            Label(writing, "Inserting text", 20, 16, 620, 26, 11, true, Ink);
+            Setting(writing, autoPaste, 50); Setting(writing, liveWriting, 86);
+            Label(writing, "Paste method", 20, 136, 620, 26, 11, true, Ink); Setting(writing, pasteMethod, 168);
             writingStyle.Items.AddRange(new object[] { "Standard", "Chat", "Email", "Code" }); writingStyle.SelectedItem = source.WritingStyle;
-            Button(writing, "Open Style & cleanup", 20, 300, 260, (s, e) => ShowPage("Style"));
-            Button(writing, "Dictionary", 20, 350, 180, (s, e) => ShowPage("Dictionary")); Button(writing, "Snippets", 220, 350, 180, (s, e) => ShowPage("Snippets"));
-            Label(writing, "Accurate speech needs the optional local setup. Wait for Ready before dictating.\nFormatting and cleanup are together on the Style page.", 20, 412, 620, 70, 10, false, Muted);
-            BuildPromptControls(writing, 490);
+            Label(writing, "Style and vocabulary", 20, 226, 620, 26, 11, true, Ink);
+            Button(writing, "Style & cleanup", 20, 262, 200, (s, e) => ShowPage("Style"));
+            Button(writing, "Dictionary", 236, 262, 180, (s, e) => ShowPage("Dictionary")); Button(writing, "Snippets", 432, 262, 180, (s, e) => ShowPage("Snippets"));
+            Label(writing, "Writing style, cleanup and app-specific styles are on the Style page. Words Notewll should always spell your way go in the Dictionary.", 20, 314, 620, 50, 9, false, Muted);
+            // AI prompts: its own tab.
+            BuildPromptControls(SettingsTab("AI prompts"), 16);
+            // Notes: sources for notes and meetings, meeting automation, smart search.
             var noteSettings = SettingsTab("Notes");
-            Label(noteSettings, "Set Dictate, Note and Meeting shortcuts in Preferences > Recording.", 20, 20, 620, 70, 10, false, Muted);
-            Label(noteSettings, "Voice notes and conversations", 20, 120, 620, 28, 11, true, Ink); Setting(noteSettings, noteSource, 158);
-            Label(noteSettings, "Online meeting audio", 20, 220, 620, 28, 11, true, Ink); Setting(noteSettings, meetingSource, 258); Setting(noteSettings, noiseChoice, 324);
-            Label(noteSettings, "Record meeting captures the output device used by Meet, Zoom or another call app. Choose Microphone + computer to include your voice.\nVoice notes and conversations use only your microphone. Speaker names are reviewable suggestions when enhanced local speech is enabled.", 20, 376, 620, 90, 9, false, Muted);
-            BuildCalendarControls(noteSettings);
+            Label(noteSettings, "Voice notes and conversations", 20, 16, 620, 28, 11, true, Ink); Setting(noteSettings, noteSource, 52);
+            Label(noteSettings, "Online meeting audio", 20, 106, 620, 28, 11, true, Ink); Setting(noteSettings, meetingSource, 142); Setting(noteSettings, noiseChoice, 192);
+            Label(noteSettings, "Record meeting captures the output device used by Meet, Zoom or another call app. Choose Microphone + computer to include your voice.\nVoice notes and conversations use only your microphone. Speaker names are reviewable suggestions when enhanced meeting speech is on (Preferences > Speech).", 20, 232, 620, 90, 9, false, Muted);
+            Label(noteSettings, "Meetings", 20, 334, 620, 28, 11, true, Ink);
+            BuildCalendarControls(noteSettings, 368);
+            Label(noteSettings, "Storage and backups", 20, 580, 620, 28, 11, true, Ink);
+            Label(noteSettings, "See what notes and recordings take on disk, back up or restore them, recover recently deleted notes and choose how long they are kept. Everything stays on this PC.", 20, 612, 620, 50, 9, false, Muted);
+            Button(noteSettings, "Storage & backups", 20, 668, 260, (s, e) => { if (notes != null && !notes.Busy) { if (PauseHandsFree != null) PauseHandsFree(); NotesStorageDialog.Show(this, notes.Store, source); notes.ReloadLibrary(); } else MessageBox.Show(this, "Finish the current recording/transcription before managing storage."); });
+            // App: look, the edge toolbar and startup.
             var appearance = SettingsTab("App");
             themeChoice.Items.AddRange(ThemeColors.Names); themeChoice.SelectedItem = source.Theme;
             toolbarChoice.Checked = source.ShowToolbar; indicatorChoice.Checked = source.ShowVoiceIndicator; motionChoice.Checked = source.ReducedMotion; noiseChoice.Checked = source.ReduceNoise;
-            Label(appearance, "Application theme", 20, 20, 620, 28, 12, true, Ink);
+            Label(appearance, "Application theme", 20, 16, 620, 28, 11, true, Ink);
             themeChoice.Visible = false; themeChoice.TabStop = false; appearance.Controls.Add(themeChoice);
-            Setting(appearance, themePreviews, 60, 224);
+            Setting(appearance, themePreviews, 52, 224);
             for (int i = 0; i < 4; i++) themePreviews.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
             for (int i = 0; i < 2; i++) themePreviews.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
             foreach (string name in ThemeColors.Names)
@@ -138,24 +142,26 @@ namespace Notewll
                 card.Click += (s, e) => themeChoice.SelectedItem = card.ThemeName;
                 themePreviews.Controls.Add(card);
             }
-            themePreviewStatus = Label(appearance, "Selected: " + source.Theme + ". Save preferences to keep changes.\nSystem follows Windows. Your floating ball keeps its selected appearance.", 20, 304, 620, 64, 10, false, Muted);
-            toolbarStatus = Label(appearance, "Toolbar: " + (source.ShowToolbar ? "Ready on the screen edge" : "Hidden in preferences"), 20, 694, 620, 44, 9, false, Muted); Setting(appearance, toolbarChoice, 410); Setting(appearance, indicatorChoice, 456); Setting(appearance, motionChoice, 502); Setting(appearance, startup, 548);
-            Label(appearance, "Click the ball to reveal its icons. Drag and release it to drop it to the bottom edge.\nKeyboard users can open the Windows tray action menu without changing the target text field.", 20, 610, 620, 76, 10, false, Muted);
+            themePreviewStatus = Label(appearance, "Selected: " + source.Theme + ". Save preferences to keep changes.\nSystem follows Windows. Your floating ball keeps its selected appearance.", 20, 288, 620, 50, 9, false, Muted);
+            Label(appearance, "Edge toolbar", 20, 352, 620, 28, 11, true, Ink);
+            Setting(appearance, toolbarChoice, 386); Setting(appearance, startup, 422);
+            Label(appearance, "Click the ball to reveal its icons. Drag and release it to drop it to the bottom edge. Change its look in Preferences > Ball.\nKeyboard users can open the Windows tray action menu without changing the target text field.", 20, 460, 620, 66, 9, false, Muted);
+            toolbarStatus = Label(appearance, "Toolbar: " + (source.ShowToolbar ? "Ready on the screen edge" : "Hidden in preferences"), 20, 528, 620, 26, 9, false, Muted);
+            Label(appearance, "Motion", 20, 568, 620, 28, 11, true, Ink);
+            Setting(appearance, indicatorChoice, 602); Setting(appearance, motionChoice, 638);
             BuildHandsFreePreferences();
             BuildBallPreferences();
-            var storage = SettingsTab("Storage");
-            Label(storage, "Keep control of your local data", 20, 20, 620, 32, 14, true, Ink);
-            Label(storage, "Recordings, deleted notes and download cache use disk space.\nBack up notes before moving them. Conversation exports can include private annotations.\nSpeech and notes stay on this PC; no account or cloud subscription is required.", 20, 78, 620, 110, 10, false, Muted);
-            Button(storage, "Storage & recently deleted", 20, 220, 284, (s, e) => { if (notes != null && !notes.Busy) { if (PauseHandsFree != null) PauseHandsFree(); NotesStorageDialog.Show(this, notes.Store, source); notes.ReloadLibrary(); } else MessageBox.Show(this, "Finish the current recording/transcription before managing storage."); });
+            BuildFeaturesTab();
             var about = SettingsTab("About");
             Label(about, "Notewll " + StoreDistribution.DisplayVersion, 20, 20, 620, 38, 18, true, Ink);
-            Label(about, "Windows x64 | English | " + (StoreDistribution.Enabled ? "Microsoft Store edition" : "One-file offline setup") + "\nIncludes the app, speech runtime and English model.\n\nVoice typing, personal notes and meeting recordings.\nCustomizable floating ball with gravity, bounce and rolling.\nLive color/gradient previews, separate ball/menu sizes, and rotating local images.\n\nEnhanced recognition models are optional downloads.\n" + (StoreDistribution.Enabled ? "Updates are managed by Microsoft Store." : "This Windows preview is unsigned."), 20, 82, 630, 220, 10, false, Muted);
-            Button(about, "Open release notes", 20, 336, 220, (s, e) => ShowReleaseNotes());
-            Button(about, "Check for updates", 260, 336, 220, async (s, e) => await ReleaseUpdates.Check(this, source));
+            Label(about, "Windows x64 | English built in, 13 more languages optional | " + (StoreDistribution.Enabled ? "Microsoft Store edition" : "One-file offline setup") + "\nIncludes the app, speech runtime and English model.\n\nVoice typing, personal notes and meeting recordings.\nCustomizable floating ball with gravity, bounce and rolling.\nLive color/gradient previews, separate ball/menu sizes, and rotating local images.\n\nOptional speech downloads are in Preferences > Speech.\n" + (StoreDistribution.Enabled ? "Updates are managed by Microsoft Store." : "This Windows preview is unsigned."), 20, 82, 630, 220, 10, false, Muted);
+            Button(about, "Open release notes", 20, 316, 220, (s, e) => ShowReleaseNotes());
+            Button(about, "Check for updates", 260, 316, 220, async (s, e) => await ReleaseUpdates.Check(this, source));
             var updateInfo = String.IsNullOrWhiteSpace(source.UpdateManifestUrl) || String.IsNullOrWhiteSpace(source.UpdatePublisherThumbprint) ? "Check for updates opens GitHub Releases. Run the latest installer to update; your notes and preferences are kept." : "Signed updates are available from this publisher. Downloads are verified before installation.";
             if (StoreDistribution.Enabled) updateInfo = "Check for updates opens Microsoft Store. Store updates include the application and bundled English speech model.";
-            Label(about, updateInfo, 20, 398, 620, 70, 10, false, Muted);
-            Setting(about, updateOnStart, 482); updateOnStart.Checked = source.CheckUpdatesOnStart; updateOnStart.Enabled = !String.IsNullOrWhiteSpace(source.UpdateManifestUrl) && !String.IsNullOrWhiteSpace(source.UpdatePublisherThumbprint);
+            Label(about, updateInfo, 20, 368, 620, 56, 10, false, Muted);
+            Setting(about, updateOnStart, 430); updateOnStart.Checked = source.CheckUpdatesOnStart; updateOnStart.Enabled = !String.IsNullOrWhiteSpace(source.UpdateManifestUrl) && !String.IsNullOrWhiteSpace(source.UpdatePublisherThumbprint);
+            if (!StoreDistribution.Enabled) Button(about, "Get installer to repair", 20, 474, 260, (s, e) => ReleaseUpdates.OpenDownloads(this));
             if (StoreDistribution.Enabled) { updateOnStart.Checked = false; updateOnStart.Enabled = false; updateOnStart.Text = "Microsoft Store manages automatic updates"; }
             updateUrl.Text = source.UpdateManifestUrl; updatePublisher.Text = source.UpdatePublisherThumbprint;
 

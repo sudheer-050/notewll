@@ -37,6 +37,7 @@ namespace Notewll
             {
                 switch (args[0])
                 {
+                    case "--edit-smoke": NotewllEditVerification.Run(); return 0;
                     case "--configure-startup":
                         {
                             bool dryRun = args.Length == 3 && args[1] == "--dry-run";
@@ -59,13 +60,18 @@ namespace Notewll
                             Console.Write("window:" + (w != IntPtr.Zero) + "|site:" + (host ?? "none") + "|ms:" + watch.ElapsedMilliseconds + "|guide:" + ((PromptCrafter.ForWindow(PromptCrafter.Load(), "chrome", Native.WindowTitle(w), host) ?? new PromptGuide { Name = "none" }).Name));
                             return 0;
                         }
-                    case "--engine-test": // dataRoot engine key model url rewrite|research "text or AI name"   (tests; never the real profile)
+                    case "--engine-test": // dataRoot engine key model url rewrite|research|edit "request" [code] (test profile)
                         {
                             Config.DiagnosticDataRoot(args[1]);
                             var cfg = new Config { PromptEngine = args[2], PromptEngineModel = args[4], PromptEngineUrl = args[5] };
-                            AiEngines.SetKey(args[2], args[3]);
-                            Console.WriteLine("key-file-has-plain-key:" + System.IO.File.ReadAllText(System.IO.Path.Combine(args[1], "ai-keys.bin")).Contains(args[3]));
+                            AiEngines.SetKey(AiEngines.KeySlot(cfg), args[3]);
+                            Console.WriteLine("key-file-has-plain-key:" + (args[3].Length > 0 && System.IO.File.ReadAllText(System.IO.Path.Combine(args[1], "ai-keys.bin")).Contains(args[3])));
                             if (args[6] == "rewrite") Console.WriteLine("prompt:" + AiEngines.Rewrite(cfg, PromptCrafter.ShippedGuides().First(g => g.Name == "Claude"), args[7]));
+                            else if (args[6] == "edit")
+                            {
+                                var result = NotewllEdit.Request(cfg, args[7], args.Length > 8 ? args[8] : "");
+                                Console.WriteLine(new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(new { result.kind, result.code, result.answer }));
+                            }
                             else { var g = AiEngines.Research(cfg, args[7], null); Console.WriteLine("guide:" + g.Name + "|sources:" + String.Join(";", g.Sources) + "|lines:" + g.Text.Split('\n').Length); }
                             return 0;
                         }
@@ -454,7 +460,7 @@ namespace Notewll
                             using (var hub = new SettingsForm(config, "", "", store))
                             {
                                 hub.Show(); Application.DoEvents(); hub.ShowPage("Notes"); hub.Notes.SearchFor("road map"); if (hub.Notes.VisibleNotes != 1) throw new Exception("Body search failed."); hub.Notes.SearchFor("nonexistent-query"); if (hub.Notes.VisibleNotes != 0) throw new Exception("Search returned unrelated notes.");
-                                foreach (var category in new[] { "Recording", "Writing", "Notes", "App", "Storage", "About" }) { hub.ShowPage("Preferences"); hub.SelectSettingsCategory(category); Application.DoEvents(); }
+                                foreach (var category in new[] { "Recording", "Speech", "Writing", "AI prompts", "Notes", "App", "Optional features", "About" }) { hub.ShowPage("Preferences"); hub.SelectSettingsCategory(category); Application.DoEvents(); }
                                 hub.CloseToTray = false;
                             }
                             var recovery = new DictationRecovery { Audio = new byte[32000], Text = "recover me" }; recovery.Discard(); if (recovery.HasWork || recovery.Revision != 1) throw new Exception("Discard retained speech.");
@@ -471,7 +477,7 @@ namespace Notewll
                                 hub.Show(); Application.DoEvents(); hub.Size = hub.MinimumSize;
                                 foreach (var page in new[] { "Home", "Notes", "Playground", "Help" }) { hub.ShowPage(page); if (page == "Notes") hub.Notes.SelectNote(note.Id); hub.Refresh(); Application.DoEvents(); if (page == "Notes") hub.Notes.VerifyReviewLayout(); CaptureHub(hub, System.IO.Path.Combine(args[1], theme + "-" + page + ".png")); }
                                 hub.ShowPage("Preferences");
-                                foreach (var category in new[] { "Recording", "Writing", "Notes", "App", "Storage", "About" }) { hub.SelectSettingsCategory(category); hub.Refresh(); Application.DoEvents(); CaptureHub(hub, System.IO.Path.Combine(args[1], theme + "-Settings-" + category + ".png")); }
+                                foreach (var category in new[] { "Recording", "Speech", "Writing", "AI prompts", "Notes", "App", "Optional features", "About" }) { hub.SelectSettingsCategory(category); hub.Refresh(); Application.DoEvents(); CaptureHub(hub, System.IO.Path.Combine(args[1], theme + "-Settings-" + category + ".png")); }
                                 hub.CloseToTray = false;
                             }
                             Console.Write("release-preview-ok"); return 0;

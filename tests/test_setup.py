@@ -5,7 +5,7 @@ from pathlib import Path
 
 from test_app import ROOT
 
-SETUP = ROOT / "dist" / "Notewll-Setup-0.13.2.exe"
+SETUP = ROOT / "dist" / "Notewll-Setup-0.14.0.exe"
 
 
 def test_setup_reports_installed_size_in_rounded_up_kilobytes(tmp_path):
@@ -80,4 +80,6 @@ def test_single_file_bundle_loads_its_own_offline_speech_engine(tmp_path):
     result = subprocess.run([str(tmp_path / "Notewll.exe"), "--installed-speech-check"], capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stderr + result.stdout
     assert result.stdout == "speech-ready|offline=true"
+    result = subprocess.run([str(tmp_path / "Notewll.exe"), "--edit-smoke"], capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0 and "NOTEWLL_EDIT_PASS" in result.stdout, result.stderr + result.stdout
     assert hashlib.sha256((ROOT / "dist/Notewll-Setup.exe").read_bytes()).digest() == hashlib.sha256(SETUP.read_bytes()).digest()

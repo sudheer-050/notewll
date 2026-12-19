@@ -1,4 +1,13 @@
-﻿# Notewll 0.13.2 - long dictations stop retyping themselves
+﻿# Notewll 0.14.0 - Notewll Edit, a smoother ball and a cleaner Preferences
+
+- New optional Notewll Edit plugin (Preferences > AI prompts > Enable the Notewll Edit plugin). Pick a mode from the ball, the tray or the hub: Regular types what you say, Prompt turns it into a prompt for the AI you are using, and Coding edits the code you have selected. Say the change you want and Notewll shows only the lines it would replace in a review window; say "apply this change" or "keep the original". It uses the AI engine you chose; nothing changes in your editor until you apply it. Off by default.
+- The ball opens and closes in under a fifth of a second and no longer stutters: each frame draws the ball once instead of five times, and the window moves and resizes in one step.
+- New Ball setting "When thrown": Bounce like a ball (as before) or Stick to walls, where a thrown ball flies the way you threw it and stays on the first screen edge it hits, the top included.
+- Shortcuts made only of ordinary keys, such as PgDn+Down, no longer leak their first key into your app: Notewll holds it back for a moment and only lets it through if the rest of the combination does not follow. A key whose release Windows never reported can no longer block a shortcut.
+- Live dictation never removes words that are already right: an unchanged sentence sends no keystrokes, and a brief step back in the live transcript waits for new words instead of erasing the ending.
+- Preferences reorganized: Recording, Speech (language and speech quality), Writing, AI prompts, Notes, App, Hands-free, Ball, Optional features (every download with its Installed status, Repair and Remove) and About. Text stays sharp when the hub moves between monitors with different scaling.
+
+## Notewll 0.13.2 - long dictations stop retyping themselves
 
 - Live dictation no longer erases and retypes text that is already on screen. When a word changes, Notewll steps back to just that word, fixes it and returns to the end; adding a comma only types the comma.
 - With accurate speech on, words are kept once they settle and finished sentences are set aside, so only the last word or two you are still speaking can change.

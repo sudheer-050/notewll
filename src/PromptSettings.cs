@@ -14,17 +14,20 @@ namespace Notewll
         readonly ComboBox promptMode = new ThemedComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "AI prompts" };
         readonly ComboBox promptEngine = new ThemedComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "AI that writes prompts", Width = 600 };
         readonly CheckBox promptReview = new ThemedCheckBox { Text = "Let me review and edit each prompt before it is typed", AutoSize = true };
+        readonly CheckBox editPlugin = new ThemedCheckBox { Text = "Enable the Notewll Edit plugin", AutoSize = true };
         readonly TextBox engineKey = new TextBox { UseSystemPasswordChar = true, Width = 300, AccessibleName = "API key" };
         readonly TextBox engineModel = new TextBox { Width = 300, AccessibleName = "Model" };
         readonly TextBox engineUrl = new TextBox { Width = 300, AccessibleName = "Provider base URL" };
-        Label googleStatus, engineNote, keyStatus, keyLabel, modelLabel, urlLabel; Control googleButton, saveKeyButton;
+        Label googleStatus, engineNote, keyStatus, keyLabel, modelLabel, urlLabel; Control googleButton, saveKeyButton, testProvider;
 
         void BuildPromptControls(Panel page, int top)
         {
+            Setting(page, editPlugin, top); editPlugin.CheckedChanged += (s, e) => { if (!loadingEngine) MarkDirty(); };
+            top += 42;
             Label(page, "AI prompts", 20, top, 620, 26, 11, true, Ink);
             promptMode.Items.AddRange(new object[] { "Only the AI prompt shortcut - dictation stays as spoken", "Also wake words - \"Claude, ...\" or \"ChatGPT, ...\" with the dictation key", "Also automatic - dictation key in an AI app or tab" });
             Setting(page, promptMode, top + 32);
-            Label(page, "Hold the AI prompt shortcut (Preferences > Recording) and speak: Notewll turns it into a prompt for the AI you're typing into, using that AI's guidelines.", 20, top + 78, 620, 44, 9, false, Muted);
+            Label(page, "Hold the AI prompt shortcut (set it in Preferences > Recording) and speak: Notewll turns it into a prompt for the AI you're typing into, using that AI's guidelines.", 20, top + 78, 620, 44, 9, false, Muted);
 
             Label(page, "AI that writes prompts", 20, top + 128, 620, 26, 10, true, Ink);
             promptEngine.Items.AddRange(AiEngines.Labels); Setting(page, promptEngine, top + 158);
@@ -42,27 +45,46 @@ namespace Notewll
             keyLabel = Label(page, "API key", 20, top + 256, 120, 26, 10, false, Ink); engineKey.Location = new Point(140, top + 254); page.Controls.Add(engineKey);
             saveKeyButton = Button(page, "Save key", 460, top + 248, 180, (s, e) =>
             {
-                string id = SelectedEngine();
+                string id = AiEngines.KeySlot(EngineConfig());
                 try { AiEngines.SetKey(id, engineKey.Text); engineKey.Text = ""; } catch (Exception ex) { MessageBox.Show(this, ex.Message, "API key"); }
                 RefreshEngineControls();
             });
             keyStatus = Label(page, "", 140, top + 284, 500, 22, 9, false, Muted);
             modelLabel = Label(page, "Model", 20, top + 316, 120, 26, 10, false, Ink); engineModel.Location = new Point(140, top + 314); page.Controls.Add(engineModel);
+            testProvider = Button(page, "Test model", 460, top + 308, 180, async (s, e) =>
+            {
+                var cfg = EngineConfig(); testProvider.Enabled = false; keyStatus.Text = "Testing the configured model…";
+                try
+                {
+                    string reply = await Task.Run(() => AiEngines.Edit(cfg, "Reply with OK.", "Connection test."));
+                    keyStatus.Text = String.IsNullOrWhiteSpace(reply) ? "The model returned an empty response." : "Model responded.";
+                }
+                catch (Exception ex) { keyStatus.Text = ex.Message; }
+                finally { if (!IsDisposed) testProvider.Enabled = true; }
+            });
             urlLabel = Label(page, "Base URL", 20, top + 352, 120, 26, 10, false, Ink); engineUrl.Location = new Point(140, top + 350); page.Controls.Add(engineUrl);
             promptEngine.SelectedIndexChanged += (s, e) => { if (!loadingEngine) { engineModel.Text = ""; MarkDirty(); } RefreshEngineControls(); };
-            engineModel.TextChanged += (s, e) => { if (!loadingEngine) MarkDirty(); }; engineUrl.TextChanged += (s, e) => { if (!loadingEngine) MarkDirty(); };
+            engineModel.TextChanged += (s, e) => { if (!loadingEngine) MarkDirty(); };
+            engineUrl.TextChanged += (s, e) => { if (!loadingEngine) { engineKey.Clear(); RefreshEngineKeyStatus(); MarkDirty(); } };
             promptMode.SelectedIndexChanged += (s, e) => { if (!loadingEngine) MarkDirty(); };
 
             Setting(page, promptReview, top + 392); promptReview.CheckedChanged += (s, e) => { if (!loadingEngine) MarkDirty(); };
-            Label(page, "Prompt guides are files on this PC. Checking for updates downloads the latest guides from Notewll on GitHub (or, with your own key, looks them up with that AI). Only AI names are ever sent.", 20, top + 432, 620, 40, 9, false, Muted);
-            Button(page, "Open prompt guides", 20, top + 476, 200, (s, e) => { try { PromptCrafter.EnsureGuides(); Process.Start(new ProcessStartInfo { FileName = PromptCrafter.Folder, UseShellExecute = true }); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "Prompt guides"); } });
-            Button(page, "Check all AIs for updates", 230, top + 476, 230, (s, e) => CheckAllGuides());
-            Button(page, "Add an AI...", 470, top + 476, 170, (s, e) => AddAiGuide());
+            var guidesNote = Label(page, "Prompt guides are files on this PC. Checking for updates downloads the latest guides from Notewll on GitHub (or, with your own key, looks them up with that AI). Only AI names are ever sent.", 20, top + 432, 620, 40, 9, false, Muted);
+            var openGuides = Button(page, "Open prompt guides", 20, top + 476, 200, (s, e) => { try { PromptCrafter.EnsureGuides(); Process.Start(new ProcessStartInfo { FileName = PromptCrafter.Folder, UseShellExecute = true }); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "Prompt guides"); } });
+            var checkGuides = Button(page, "Check all AIs for updates", 230, top + 476, 230, (s, e) => CheckAllGuides());
+            var addGuide = Button(page, "Add an AI...", 470, top + 476, 170, (s, e) => AddAiGuide());
+            promptTail = new Control[] { promptReview, guidesNote, openGuides, checkGuides, addGuide }; promptTailTop = promptTail.Select(c => c.Top).ToArray(); promptTailPage = page;
             LoadPromptSettings(); RefreshGoogleStatus();
         }
         bool loadingEngine;
         string SelectedEngine() { return AiEngines.Ids[Math.Max(0, promptEngine.SelectedIndex)]; }
         Config EngineConfig() { var c = source.Copy(); c.PromptEngine = SelectedEngine(); c.PromptEngineModel = engineModel.Text.Trim(); c.PromptEngineUrl = engineUrl.Text.Trim(); return c; }
+        void RefreshEngineKeyStatus()
+        {
+            var cfg = EngineConfig();
+            keyStatus.Text = AiEngines.HasKey(AiEngines.KeySlot(cfg)) ? "Key saved for this provider."
+                : AiEngines.LocalCompatible(cfg) ? "Key optional for this local server." : "No key saved yet.";
+        }
         void RefreshEngineControls()
         {
             if (engineNote == null || promptEngine.SelectedIndex < 0) return;
@@ -74,11 +96,19 @@ namespace Notewll
                 "Your request goes straight from this PC to the provider using your key. Notewll's server is not involved.";
             foreach (var c in new Control[] { googleStatus, googleButton }) c.Visible = id == "Notewll";
             promptReview.Enabled = id != "InChat"; // with the AI you're typing into, you edit its reply in the chat
-            foreach (var c in new Control[] { keyLabel, engineKey, saveKeyButton, keyStatus, modelLabel, engineModel }) c.Visible = own;
+            foreach (var c in new Control[] { keyLabel, engineKey, saveKeyButton, keyStatus, modelLabel, engineModel, testProvider }) c.Visible = own;
             urlLabel.Visible = engineUrl.Visible = id == "Compatible";
-            keyStatus.Text = own ? (AiEngines.HasKey(id) ? "A key is saved, encrypted for your Windows account. Paste a new one to replace it, or save empty to remove it." : "No key saved yet.") : "";
+            RefreshEngineKeyStatus();
             if (own && engineModel.Text.Length == 0) engineModel.Text = AiEngines.DefaultModel(id);
+            // Close the space left by hidden sign-in / key / model / URL rows.
+            if (promptTail != null)
+            {
+                int rowsEnd = id == "Compatible" ? 392 : own ? 356 : id == "Notewll" ? 300 : 256, shift = rowsEnd - 392;
+                int scrollY = promptTailPage.AutoScrollPosition.Y;
+                for (int i = 0; i < promptTail.Length; i++) promptTail[i].Top = (int)Math.Round((promptTailTop[i] + shift) * uiScale) + scrollY;
+            }
         }
+        Control[] promptTail; int[] promptTailTop; Panel promptTailPage;
         HubButton sidebarGoogle; bool googleBusy; ToolTip sidebarTip;
         // Account button at the bottom of the sidebar: "Google sign-in", or the signed-in name with a Sign out menu.
         void BuildSidebarGoogle(Panel sidebar)
@@ -129,6 +159,7 @@ namespace Notewll
             if (promptMode.Items.Count == 0) return;
             loadingEngine = true;
             promptMode.SelectedIndex = Math.Max(0, Array.IndexOf(PromptModes, source.PromptMode)); promptReview.Checked = source.PromptReview;
+            editPlugin.Checked = source.EditPluginEnabled;
             promptEngine.SelectedIndex = Math.Max(0, Array.IndexOf(AiEngines.Ids, source.PromptEngine ?? "InChat"));
             engineModel.Text = source.PromptEngineModel ?? ""; engineUrl.Text = source.PromptEngineUrl ?? "";
             RefreshEngineControls(); loadingEngine = false;
@@ -136,6 +167,7 @@ namespace Notewll
         void SavePromptSettings(Config result)
         {
             result.PromptMode = PromptModes[Math.Max(0, promptMode.SelectedIndex)]; result.PromptReview = promptReview.Checked;
+            result.EditPluginEnabled = editPlugin.Checked;
             result.PromptEngine = SelectedEngine(); result.PromptEngineModel = engineModel.Text.Trim(); result.PromptEngineUrl = engineUrl.Text.Trim();
             if (result.PromptEngineModel == AiEngines.DefaultModel(result.PromptEngine)) result.PromptEngineModel = "";
         }

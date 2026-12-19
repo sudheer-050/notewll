@@ -37,7 +37,7 @@ namespace Notewll
         {
             lock (gate)
             {
-                if (!Available(config)) throw new SttException(config.SpeechLanguage != "en" ? "Install multilingual speech in Preferences > Storage > Optional features, or choose English." : "Set up enhanced meeting speech in Preferences > Storage > Optional features, then enable it in Writing.");
+                if (!Available(config)) throw new SttException(config.SpeechLanguage != "en" ? "Download Other languages in Preferences > Optional features, or choose English." : "Download Enhanced meeting speech in Preferences > Optional features, then turn it on in Preferences > Speech.");
                 if (worker != null && python != config.QualityPython) Shutdown();
                 if (worker == null || worker.HasExited)
                 {

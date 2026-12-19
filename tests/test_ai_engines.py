@@ -48,6 +48,9 @@ class Fake(BaseHTTPRequestHandler):
         if p == "/api.openai.com/v1/responses":
             return self.reply({"output": [{"type": "web_search_call"}, {"type": "message", "content": [{"type": "output_text", "text": GUIDE, "annotations": [{"type": "url_citation", "title": "DeepSeek docs"}]}]}]})
         if p.endswith("/chat/completions"):
+            if "You are a coding editor" in body["messages"][0]["content"]:
+                change = {"kind": "edit", "edits": [{"before": "    return value.strip()", "after": "    return value.strip() if value else ''"}]}
+                return self.reply({"choices": [{"message": {"content": json.dumps(change)}}]})
             return self.reply({"choices": [{"message": {"role": "assistant", "content": PROMPT}}]})
         self.reply({"error": "unknown"}, 404)
 
@@ -117,3 +120,18 @@ def test_in_chat_mode_builds_the_request_locally_and_contacts_nothing(fake, tmp_
 def test_in_chat_mode_does_not_research_guides(fake, tmp_path):
     code, out = run(fake, tmp_path, "InChat", "unused", "", "", "research", "DeepSeek")
     assert code != 0 and "applies its own best practices" in out and seen == []
+
+
+@pytest.mark.parametrize("key", ["", "local-gateway-key"])
+def test_edit_uses_local_model_and_preserves_unrelated_code(fake, tmp_path, key):
+    original = "def clean(value):\n    return value.strip()\n"
+    out = subprocess.run([str(APP), "--engine-test", str(tmp_path), "Compatible", key, "local-model",
+                          fake + "/v1", "edit", "Handle empty input", original], capture_output=True, text=True, timeout=20)
+    assert out.returncode == 0, out.stdout + out.stderr
+    result = json.loads(out.stdout.strip().splitlines()[-1])
+    assert result == {"kind": "edit", "code": "def clean(value):\n    return value.strip() if value else ''\n", "answer": None}
+    path, headers, body = seen[-1]
+    assert path == "/v1/chat/completions"
+    assert headers.get("authorization") == ("Bearer " + key if key else None)
+    assert body["model"] == "local-model"
+    assert json.loads(body["messages"][-1]["content"]) == {"request": "Handle empty input", "currentCode": original}

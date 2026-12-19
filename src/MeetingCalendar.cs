@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -119,12 +119,12 @@ namespace Notewll
     {
         readonly CheckBox meetingReminders = new ThemedCheckBox { Text = "Remind me about imported meetings while Notewll runs", AutoSize = true };
         readonly CheckBox autoRecordMeetings = new ThemedCheckBox { Text = "Record meetings automatically (Teams, Meet, Zoom, Webex, Slack)", AutoSize = true };
-        void BuildCalendarControls(Panel page)
+        void BuildCalendarControls(Panel page, int top)
         {
-            meetingReminders.Checked = source.MeetingReminders; meetingReminders.CheckedChanged += (s, e) => MarkDirty(); Setting(page, meetingReminders, 490);
-            autoRecordMeetings.Checked = source.AutoRecordMeetings; autoRecordMeetings.CheckedChanged += (s, e) => MarkDirty(); Setting(page, autoRecordMeetings, 530);
-            Label(page, "Starts when a call app opens your microphone and stops 30 seconds after the call ends. A notice appears each time; click it to stop. Get permission from the people you record.", 20, 570, 620, 50, 9, false, Muted);
-            Button(page, "Calendar & upcoming meetings", 20, 630, 330, (s, e) => ShowMeetingCalendar());
+            meetingReminders.Checked = source.MeetingReminders; meetingReminders.CheckedChanged += (s, e) => MarkDirty(); Setting(page, meetingReminders, top);
+            autoRecordMeetings.Checked = source.AutoRecordMeetings; autoRecordMeetings.CheckedChanged += (s, e) => MarkDirty(); Setting(page, autoRecordMeetings, top + 38);
+            Label(page, "Starts when a call app opens your microphone and stops 30 seconds after the call ends. A notice appears each time; click it to stop. Get permission from the people you record.", 20, top + 76, 620, 50, 9, false, Muted);
+            Button(page, "Calendar & upcoming meetings", 20, top + 134, 330, (s, e) => ShowMeetingCalendar());
         }
         void ShowMeetingCalendar()
         {

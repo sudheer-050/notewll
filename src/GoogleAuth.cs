@@ -134,7 +134,7 @@ namespace Notewll
         {
             lock (gate) if (idToken != null && DateTime.UtcNow < idTokenExpires) return idToken;
             var saved = Load();
-            if (saved == null || String.IsNullOrEmpty(saved.RefreshToken)) throw new InvalidOperationException("Sign in with Google in Preferences > Writing to use AI prompts.");
+            if (saved == null || String.IsNullOrEmpty(saved.RefreshToken)) throw new InvalidOperationException("Sign in with Google in Preferences > AI prompts.");
             Dictionary<string, object> token;
             try
             {
@@ -144,7 +144,7 @@ namespace Notewll
             catch (WebException ex)
             {
                 var response = ex.Response as HttpWebResponse;
-                if (response != null && response.StatusCode == HttpStatusCode.BadRequest) { SignOut(); throw new InvalidOperationException("Your Google sign-in expired. Sign in again in Preferences > Writing."); }
+                if (response != null && response.StatusCode == HttpStatusCode.BadRequest) { SignOut(); throw new InvalidOperationException("Your Google sign-in expired. Sign in again in Preferences > AI prompts."); }
                 throw new IOException("Could not reach Google to refresh your sign-in. Your words were typed as spoken.");
             }
             string id = token.ContainsKey("id_token") ? token["id_token"] as string : null;

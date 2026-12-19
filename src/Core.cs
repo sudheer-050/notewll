@@ -9,8 +9,8 @@ using System.Web.Script.Serialization;
 [assembly: System.Reflection.AssemblyTitle("Notewll")]
 [assembly: System.Reflection.AssemblyProduct("Notewll")]
 #if !STORE_BUILD
-[assembly: System.Reflection.AssemblyVersion("0.13.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.13.2.0")]
+[assembly: System.Reflection.AssemblyVersion("0.14.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.14.0.0")]
 #endif
 
 namespace Notewll
@@ -67,6 +67,7 @@ namespace Notewll
         public string PromptEngineUrl { get; set; }
         // Show the rewritten prompt in an editable window before typing it.
         public bool PromptReview { get; set; }
+        public bool EditPluginEnabled { get; set; }
         public int DictionarySort { get; set; }
         public int SnippetSort { get; set; }
         public bool AppStylesEnabled { get; set; }
@@ -104,6 +105,7 @@ namespace Notewll
         public bool ReducedMotion { get; set; }
         public string BallAppearance { get; set; }
         public string BallGravity { get; set; }
+        public string BallMovement { get; set; }
         public string BallColorMode { get; set; }
         public string BallColor1 { get; set; }
         public string BallColor2 { get; set; }
@@ -121,7 +123,7 @@ namespace Notewll
         {
             CleanupLevel = "Standard"; SpeechLanguage = "en"; AppWritingStyles = "outlook=Email\r\nslack=Chat\r\nms-teams=Chat\r\ncode=Code\r\ncursor=Code";
             BallSizePercent=100; BallExpandedSizePercent=100; BallImagePath="";
-            BallAppearance="Moon"; BallGravity="Earth"; BallColorMode="Original colors"; BallColor1="#B9C1CB"; BallColor2="#F2F0D9"; BallGradientAngle=45;
+            BallAppearance="Moon"; BallGravity="Earth"; BallMovement=BallCatalog.Bounce; BallColorMode="Original colors"; BallColor1="#B9C1CB"; BallColor2="#F2F0D9"; BallGradientAngle=45;
             TypingWordsPerMinute = 40;
             HandsFreeApps = ""; QualityPython = ""; HandsFreePython = ""; QualityEnabled = false;
             NotesSort = "Newest"; ExportFormat = "PDF"; WritingStyle = "Standard";
@@ -186,7 +188,8 @@ namespace Notewll
             if(BallSizePercent<BallCatalog.MinSizePercent(BallAppearance) || BallSizePercent>BallCatalog.MaxSizePercent(BallAppearance)) throw new InvalidDataException("Choose a ball size within the slider range.");
             if(BallImagePath==null) BallImagePath="";
             if(Array.IndexOf(BallCatalog.Gravities,BallGravity)<0) throw new InvalidDataException("Choose a valid ball gravity.");
-            if ((QualityEnabled || AccurateDictationEnabled) && !File.Exists(QualityPython)) throw new InvalidDataException("Set up speech in Preferences > Storage > Optional features before enabling it in Writing.");
+            if(Array.IndexOf(BallCatalog.Movements,BallMovement)<0) BallMovement=BallCatalog.Bounce; // older settings files
+            if ((QualityEnabled || AccurateDictationEnabled) && !File.Exists(QualityPython)) throw new InvalidDataException("Download that speech feature in Preferences > Optional features before turning it on.");
             Hotkey = Shortcut.Format(Shortcut.Parse(Hotkey));
             NotesHotkey = Shortcut.Format(Shortcut.Parse(NotesHotkey));
             MeetingHotkey = Shortcut.Format(Shortcut.Parse(MeetingHotkey));

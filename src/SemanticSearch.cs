@@ -13,7 +13,7 @@ namespace Notewll
         public static string Python { get { return Path.Combine(Root, "runtime", "Scripts", "python.exe"); } }
         public static List<ConversationHit> Find(List<ConversationHit> passages, string query)
         {
-            if (!File.Exists(Python) || !Directory.Exists(Path.Combine(Root, "model"))) throw new IOException("Install semantic search in Preferences > Storage > Optional features first. Keyword search remains available.");
+            if (!File.Exists(Python) || !Directory.Exists(Path.Combine(Root, "model"))) throw new IOException("Download smart search in Preferences > Optional features first. Keyword search still works.");
             if (passages.Count == 0) return new List<ConversationHit>();
             var json = new JavaScriptSerializer { MaxJsonLength = Int32.MaxValue };
             string script = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine", "semantic_worker.py");

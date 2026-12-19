@@ -17,6 +17,9 @@ namespace Notewll
         internal const int ExpandedDiameter=140, TileDiameter=33;
         internal const float FanRadius=50f;
         internal static readonly string[] Appearances={"Color","Gradient","Basketball","Football / soccer ball","Cricket ball","Rubber ball","Tennis ball","Golf ball","Baseball","Volleyball","Moon","Mercury","Venus","Earth","Mars","Jupiter","Saturn","Uranus","Neptune"};
+        // How a thrown ball comes to rest: fall and bounce, or fly straight and stick to the first screen edge it hits.
+        internal const string Bounce="Bounce like a ball", Stick="Stick to walls";
+        internal static readonly string[] Movements={Bounce,Stick};
         internal static readonly string[] Gravities={"Moon","Mercury","Venus","Earth","Mars","Jupiter","Saturn","Uranus","Neptune"};
         // NASA NSSDCA Planetary Fact Sheet, relative to Earth (moon rounded to 0.166).
         // https://nssdc.gsfc.nasa.gov/planetary/factsheet/planet_table_ratio.html

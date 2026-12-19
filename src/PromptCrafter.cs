@@ -110,12 +110,12 @@ namespace Notewll
 
         // The AI prompt shortcut: the person asked for an AI prompt explicitly. Use a spoken AI name if there is one, otherwise
         // the AI site or app being typed into, otherwise the general guide. Only bare greetings are typed as spoken.
-        public static PromptPlan PlanForShortcut(string text, string processName, string windowTitle, string address, List<PromptGuide> guides = null)
+        public static PromptPlan PlanForShortcut(string text, string processName, string windowTitle, string address, List<PromptGuide> guides = null, bool useWakeWord = true)
         {
             if (String.IsNullOrWhiteSpace(text)) return null;
             guides = guides ?? Load();
-            string rest; var guide = ByWakeWord(guides, text, out rest); string missing = null;
-            if (guide == null) missing = MissingAi(guides, text, out rest);
+            string rest = text; var guide = useWakeWord ? ByWakeWord(guides, text, out rest) : null; string missing = null;
+            if (useWakeWord && guide == null) missing = MissingAi(guides, text, out rest);
             if (guide == null && missing == null)
             {
                 rest = text.Trim();

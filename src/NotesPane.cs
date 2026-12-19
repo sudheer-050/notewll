@@ -179,7 +179,7 @@ namespace Notewll
         public void Toggle(string source) { Toggle(source, "Note"); }
         public void Toggle(string source, string kind)
         {
-            if (!Recording && config.SpeechLanguage != "en" && !SpeechLanguages.Ready(config)) { status.Text = "Install multilingual speech in Storage > Optional features, or choose English."; return; }
+            if (!Recording && config.SpeechLanguage != "en" && !SpeechLanguages.Ready(config)) { status.Text = "Download Other languages in Preferences > Optional features, or choose English."; return; }
             if (Recording) { if (session.Document.Kind == kind) Stop(); else status.Text = "Stop the current recording before starting a " + kind.ToLowerInvariant() + "."; return; }
             if (Busy) { status.Text = "Finishing the last transcription. Audio is already saved."; return; }
             populating = true; mode.SelectedIndex = source == "Computer" ? 1 : source == "Both" ? 2 : 0; populating = false; Start(source, kind);

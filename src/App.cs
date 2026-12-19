@@ -63,7 +63,7 @@ namespace Notewll
             return found;
         }
 
-        public static bool Paste(IntPtr target, string method = "Auto")
+        public static bool Paste(IntPtr target, string method = "Auto", Func<bool> confirm = null)
         {
             if (target == IntPtr.Zero || !IsWindow(target)) return false;
             if (GetForegroundWindow() != target && !SetForegroundWindow(target)) return false;
@@ -75,6 +75,7 @@ namespace Notewll
             var inputs = mode == "ShiftInsert" ? new[] { Key(0x10, 0), Key(0x2D, 0), Key(0x2D, KEYEVENTF_KEYUP), Key(0x10, KEYEVENTF_KEYUP) } :
                 mode == "CtrlShiftV" ? new[] { Key(0x11, 0), Key(0x10, 0), Key(0x56, 0), Key(0x56, KEYEVENTF_KEYUP), Key(0x10, KEYEVENTF_KEYUP), Key(0x11, KEYEVENTF_KEYUP) } :
                 new[] { Key(0x11, 0), Key(0x56, 0), Key(0x56, KEYEVENTF_KEYUP), Key(0x11, KEYEVENTF_KEYUP) };
+            if (confirm != null && (!confirm() || GetForegroundWindow() != target || ModifiersDown())) return false;
             return SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(Input))) == inputs.Length;
         }
 
@@ -87,8 +88,8 @@ namespace Notewll
             if (edit.Steps == null) return Press(target, 8, edit.Remove) && TypeText(target, edit.Append, layout, capsLock);
             // Only the words that changed: step left to each one, replace it, then return to the end.
             foreach (var step in edit.Steps)
-                if (!Press(target, 0x25, step.Left) || !Press(target, 8, step.Remove) || !TypeText(target, step.Insert, layout, capsLock)) return false;
-            return Press(target, 0x27, edit.Right);
+                if (!Press(target, 0x25, step.LeftKeys) || !Press(target, 8, step.RemoveKeys) || !TypeText(target, step.Insert, layout, capsLock)) return false;
+            return Press(target, 0x27, edit.RightKeys);
         }
         static bool Press(IntPtr target, ushort vk, int times)
         {
@@ -280,6 +281,31 @@ namespace Notewll
             noteBinding = Shortcut.Parse(config.NotesHotkey); noteTracker.Reset();
             meetingBinding = Shortcut.Parse(config.MeetingHotkey); meetingTracker.Reset();
             try { promptBinding = Shortcut.Parse(config.PromptHotkey); } catch { promptBinding = new HashSet<int>(); } promptTracker.Reset();
+            DropHeldBack();
+        }
+        // A dictation shortcut made of plain keys only (such as PgDn+Down) would let its first key reach the app,
+        // scrolling or moving the cursor before the combination is complete. Hold that first press back briefly:
+        // if the rest of the combination follows it is never seen by the app, otherwise it is sent on unchanged.
+        const int HoldBackMs = 200;
+        int heldBackVk; uint heldBackScan, heldBackFlags;
+        readonly HashSet<int> consumedDown = new HashSet<int>();
+        System.Windows.Forms.Timer heldBackTimer;
+        static bool PlainCombo(HashSet<int> binding) { return binding != null && binding.Count >= 2 && !binding.Any(k => k == 16 || k == 17 || k == 18 || k == 91); }
+        bool PhysicallyDown(int key) { return consumedDown.Contains(key) || (Native.GetAsyncKeyState(key) & 0x8000) != 0 || key == 91 && (Native.GetAsyncKeyState(92) & 0x8000) != 0; }
+        static Native.Input KeyEvent(int vk, uint scan, uint flags, bool up)
+        {
+            var input = new Native.Input { type = Native.INPUT_KEYBOARD };
+            input.union.key = new Native.KeyInput { vk = (ushort)vk, scan = (ushort)scan, flags = (flags & 1) | (up ? (uint)Native.KEYEVENTF_KEYUP : 0) };
+            return input;
+        }
+        void DropHeldBack() { heldBackVk = 0; if (heldBackTimer != null) heldBackTimer.Stop(); }
+        // Send the held-back press on to the app, followed by any events that must stay after it.
+        void ReleaseHeldBack(params Native.Input[] after)
+        {
+            if (heldBackVk == 0) return;
+            var inputs = new List<Native.Input> { KeyEvent(heldBackVk, heldBackScan, heldBackFlags, false) }; inputs.AddRange(after);
+            DropHeldBack();
+            Native.SendInput((uint)inputs.Count, inputs.ToArray(), Marshal.SizeOf(typeof(Native.Input)));
         }
         void ToggleNotes(string mode, string kind = "Note")
         {
@@ -330,6 +356,7 @@ namespace Notewll
             try { PromptCrafter.EnsureGuides(); } catch { } // editable copies in Documents\Notewll\Prompt guides
             var menu = DialogUi.PopupMenu(false);
             menu.Items.Add("Open Notewll", null, (s, e) => ShowHub("Home"));
+            AddEditMenu(menu);
             menu.Items.Add("Edit copied text by voice...", null, (s, e) => { if (state.Current != AppState.Idle || LocalCommandDialog.OpenCount > 0) return; EnsureHub(); LocalCommandDialog.Show(hub, config.Copy(), Clipboard.ContainsText() ? Clipboard.GetText() : "", null, hub.CanTest); });
             menu.Items.Add("Show floating toolbar", null, (s, e) => { config.ShowToolbar = true; dock.SetVisibility(true); try { config.Save(); } catch (Exception ex) { ReportIssue("Toolbar shown, but its preference could not be saved: " + ex.Message); } });
             AddHandsFreeMenu(menu);
@@ -378,6 +405,8 @@ namespace Notewll
                 return Native.CallNextHookEx(mouseHook, code, message, data);
             };
             mouseHook = Native.SetWindowsHookEx(Native.WH_MOUSE_LL, mouseProc, Native.GetModuleHandle(null), 0);
+            heldBackTimer = new System.Windows.Forms.Timer { Interval = HoldBackMs };
+            heldBackTimer.Tick += (s, e) => ReleaseHeldBack();
             hookProc = KeyboardHook;
             hook = Native.SetWindowsHookEx(Native.WH_KEYBOARD_LL, hookProc, Native.GetModuleHandle(null), 0);
             if (hook == IntPtr.Zero) throw new InvalidOperationException("Could not register the global keyboard hook.");
@@ -439,21 +468,26 @@ namespace Notewll
         void StartRecording(bool aiPrompt)
         {
             if (state.Current != AppState.Idle || recovering) return;
+            sessionEditMode = config.EditPluginEnabled ? (aiPrompt ? EditMode.Prompt : editMode) : EditMode.Regular;
+            if (sessionEditMode != EditMode.Regular && EditAudioPaused()) return;
             sessionAiPrompt = aiPrompt;
             if (hub != null && hub.IsTesting) return;
-            if (config.SpeechLanguage != "en" && !SpeechLanguages.Ready(config)) { Fail("Install multilingual speech in Preferences > Storage > Optional features, or select English."); return; }
+            if (config.SpeechLanguage != "en" && !SpeechLanguages.Ready(config)) { Fail("Download Other languages in Preferences > Optional features, or choose English."); return; }
             if (handsFree != null || handsFreeStarting) StopHandsFree("Paused for shortcut dictation.");
             if (config.AccurateDictationEnabled && !prewarming && !AccurateSpeech.Ready) Prewarm();
             target = Native.GetForegroundWindow();
+            if (config.EditPluginEnabled && !aiPrompt && IsEditReview(target)) sessionEditMode = editReview.Mode;
+            sessionEditRevision = IsEditReview(target) && editReview.Pending ? editReview.DraftRevision : -1;
+            sessionEditSelection = sessionEditMode != EditMode.Regular && !IsEditReview(target) ? CaptureEditSelection(target) : null;
             historyStarted = DateTime.UtcNow; historyPlatform = ActivityHistory.ForegroundApp(target); historyWindowTitle = Native.WindowTitle(target);
             sessionConfig = WritingProfiles.Resolve(config, historyPlatform);
             sessionLiveWriting = config.LiveWriting && !(config.CleanupEnabled && config.RichSnippetPaste);
             // Typing into an AI app in Automatic mode: hold the text until the prompt is written instead of showing raw words first.
-            try { if (config.PromptMode == "Automatic" && PromptCrafter.ForWindow(PromptCrafter.Load(), historyPlatform, historyWindowTitle) != null) sessionLiveWriting = false; } catch { }
+            try { if (!config.EditPluginEnabled && config.PromptMode == "Automatic" && PromptCrafter.ForWindow(PromptCrafter.Load(), historyPlatform, historyWindowTitle) != null) sessionLiveWriting = false; } catch { }
             sessionPrompt = false;
             // Start reading the browser's address now (site name only) so it is ready when the dictation ends.
-            if (aiPrompt) sessionLiveWriting = false; // the AI request is typed once, after you release the keys
-            addressLookup = (aiPrompt || config.PromptMode != "Raw") && new[] { "chrome", "msedge", "brave", "opera", "vivaldi", "arc", "firefox" }.Contains(historyPlatform, StringComparer.OrdinalIgnoreCase) ? BrowserAddress.ReadAsync(target) : null;
+            if (aiPrompt || sessionEditMode != EditMode.Regular) sessionLiveWriting = false;
+            addressLookup = (aiPrompt || sessionEditMode == EditMode.Prompt || !config.EditPluginEnabled && config.PromptMode != "Raw") && new[] { "chrome", "msedge", "brave", "opera", "vivaldi", "arc", "firefox" }.Contains(historyPlatform, StringComparer.OrdinalIgnoreCase) ? BrowserAddress.ReadAsync(target) : null;
             sessionAccurate = config.SpeechLanguage == "en" && config.AccurateDictationEnabled; lastAccurateBytes = 0;
             try
             {
@@ -479,7 +513,14 @@ namespace Notewll
                 {
                     string text = recognition.Snapshot(pcm, peak, false);
                     string formatted = WritingFormat.Compose(cfg, text.Trim());
-                    if (!overlay.IsDisposed) PostUi(() => { if (gen == generation && state.Current == AppState.Recording && sessionLiveWriting) ApplyLiveText(formatted); });
+                    if (!String.IsNullOrWhiteSpace(formatted) && !overlay.IsDisposed) PostUi(() =>
+                    {
+                        if (gen != generation || state.Current != AppState.Recording || !sessionLiveWriting) return;
+                        // A partial can briefly retreat to an earlier prefix at a speech boundary.
+                        // Wait for new words or the final result before removing the visible ending.
+                        if (liveInserted.StartsWith(formatted, StringComparison.Ordinal)) return;
+                        ApplyLiveText(formatted);
+                    });
                 }
                 catch { } // The complete recording still goes through normal recovery on release.
                 finally { Interlocked.Exchange(ref liveBusy, 0); liveIdle.Set(); }
@@ -491,6 +532,7 @@ namespace Notewll
             if (!config.AutoPaste || liveInterrupted) return false;
             if (Native.GetForegroundWindow() != target) { liveInterrupted = true; return false; }
             if (Native.ModifiersDown()) return false;
+            if (text == liveInserted) return true;
             var edit = LiveEdit.Between(liveInserted, text);
             if (!Native.WriteLive(target, edit)) { liveInterrupted = true; return false; }
             liveInserted = text; return true;
@@ -509,6 +551,7 @@ namespace Notewll
             DisplayVoiceIndicator("Transcribing locally…", Color.FromArgb(50, 90, 170));
             int gen = ++generation;
             var cfg = sessionConfig; var recognition = liveRecognition; string app = historyPlatform, window = historyWindowTitle; var promptConfig = config; var lookup = addressLookup; bool aiPrompt = sessionAiPrompt;
+            var mode = sessionEditMode; var selection = sessionEditSelection; var editWindow = target; var editRevision = sessionEditRevision;
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
@@ -516,8 +559,14 @@ namespace Notewll
                     if (!liveIdle.WaitOne(12000)) throw new SttException("Local speech did not finish. Open Recover last dictation to keep or retry the captured audio.");
                     string raw = recognition != null ? recognition.Snapshot(pcm, peak, true) : SpeechEngine.Transcribe(cfg, MicRecorder.ToWav(MicRecorder.Normalize(pcm, peak)));
                     if (recognition != null) recognition.Dispose();
+                    if (mode != EditMode.Regular)
+                    {
+                        string address = mode == EditMode.Prompt ? BrowserAddress.Result(lookup, 1500) : null;
+                        PostUi(() => { if (!exiting && gen == generation) CompleteEditRecording(mode, raw, selection, editWindow, editRevision, app, window, address); });
+                        return;
+                    }
                     string finalText = WritingFormat.Compose(cfg, raw); bool prompt = false;
-                    var plan = aiPrompt ? PromptCrafter.PlanForShortcut(finalText, app, window, BrowserAddress.Result(lookup, 1500)) : PromptCrafter.Plan(promptConfig.PromptMode, finalText, app, window, null, BrowserAddress.Result(lookup, 1500));
+                    var plan = aiPrompt ? PromptCrafter.PlanForShortcut(finalText, app, window, BrowserAddress.Result(lookup, 1500)) : PromptCrafter.Plan(promptConfig.EditPluginEnabled ? "Raw" : promptConfig.PromptMode, finalText, app, window, null, BrowserAddress.Result(lookup, 1500));
                     // First use of the AI prompt shortcut, or the chosen way is not ready: ask before typing anything.
                     if (aiPrompt && plan != null && plan.Rewrite && (!promptConfig.PromptSetupSeen || AiEngines.NotReady(promptConfig) != null))
                     {
@@ -564,7 +613,7 @@ namespace Notewll
         void SetUpPromptsThenFinish(string raw, PromptPlan plan, string problem)
         {
             if (state.Current != AppState.Processing) return;
-            var choice = PromptSetup.Show(config.Theme, problem == null ? null : problem.Replace(" in Preferences > Writing > AI prompts", "").Replace(" in Preferences > Writing", "") + " Choose how prompts should be written:");
+            var choice = PromptSetup.Show(config.Theme, problem == null ? null : problem.Replace(" in Preferences > AI prompts", "") + " Choose how prompts should be written:");
             string text;
             if (choice == PromptSetup.Choice.NotNow) { text = plan.Text; sessionPrompt = false; } // typed as spoken; ask again next time
             else
@@ -575,7 +624,7 @@ namespace Notewll
                 var guide = plan.Guide;
                 if (guide == null) { try { guide = PromptCrafter.BasicGuide(plan.MissingAi, true); } catch { guide = PromptCrafter.BasicGuide(plan.MissingAi, false); } }
                 text = PromptCrafter.InChatRequest(guide, plan.Text); sessionPrompt = true; sessionSpoken = plan.Text; sessionGuide = guide.Name;
-                if (choice == PromptSetup.Choice.OwnKey) BeginInvokeLater(() => { ShowHub("Preferences"); if (hub != null && !hub.IsDisposed) hub.SelectSettingsCategory("Writing"); });
+                if (choice == PromptSetup.Choice.OwnKey) BeginInvokeLater(() => { ShowHub("Preferences"); if (hub != null && !hub.IsDisposed) hub.SelectSettingsCategory("AI prompts"); });
             }
             Native.SetForegroundWindow(target); Thread.Sleep(150);
             var keepEngine = config.PromptEngine; config.PromptEngine = "InChat"; // this request is an in-chat request (no review window)
@@ -587,6 +636,7 @@ namespace Notewll
         {
             if (state.Current != AppState.Processing) return;
             string text = refined;
+            if (sessionLiveWriting && String.IsNullOrWhiteSpace(text)) text = liveInserted;
             recovery.Text = text;
             lastRaw = raw; lastCleaned = text;
             if (String.IsNullOrWhiteSpace(text)) { Cancel(); return; }
@@ -644,6 +694,12 @@ namespace Notewll
         void ShowActionMenu()
         {
             var menu = DialogUi.PopupMenu(); menu.Items.Add("Dictate / stop", null, (s, e) => { if (state.Current == AppState.Recording) StopRecording(); else StartRecording(); });
+            if (config.EditPluginEnabled)
+            {
+                var modes = new ToolStripMenuItem("Notewll Edit");
+                FillEditMenu(modes.DropDownItems);
+                menu.Items.Add(modes);
+            }
             menu.Items.Add("Cancel dictation", null, (s, e) => Cancel()); menu.Items.Add("Voice note", null, (s, e) => ToggleNotes("Microphone", "Note"));
             menu.Items.Add("Online meeting", null, (s, e) => ToggleNotes(config.MeetingSource == "Computer" ? "Computer" : "Both", "Meeting")); menu.Items.Add("Open app", null, (s, e) => ShowHub("Home")); menu.Show(Cursor.Position);
         }
@@ -700,20 +756,40 @@ namespace Notewll
                 if (hub != null && hub.IsCapturingShortcut)
                 {
                     if (down || up) hub.CaptureShortcutKey(vk, down);
-                    shortcutTracker.Reset(); noteTracker.Reset(); meetingTracker.Reset(); promptTracker.Reset(); return (IntPtr)1;
+                    shortcutTracker.Reset(); noteTracker.Reset(); meetingTracker.Reset(); promptTracker.Reset(); DropHeldBack(); return (IntPtr)1;
                 }
+                int key = Shortcut.Normalize(vk);
+                bool holdBack = down && heldBackVk == 0 && state.Current == AppState.Idle && PlainCombo(shortcutKeys) && shortcutTracker.Starts(shortcutKeys, vk);
+                if (holdBack) { heldBackVk = vk; heldBackScan = data.scanCode; heldBackFlags = data.flags; if (heldBackTimer != null) { heldBackTimer.Stop(); heldBackTimer.Start(); } }
                 if ((state.Current == AppState.Recording || state.Current == AppState.Processing) && down && !shortcutKeys.Contains(Shortcut.Normalize(vk)) && !promptBinding.Contains(Shortcut.Normalize(vk)) && vk != Native.VK_ESCAPE) liveInterrupted = true;
                 int transition;
-                bool consume = shortcutTracker.Feed(shortcutKeys, vk, down, out transition);
+                bool consume = shortcutTracker.Feed(shortcutKeys, vk, down, out transition, PhysicallyDown);
+                if (transition == 1 && heldBackVk != 0) { shortcutTracker.Swallow(heldBackVk); DropHeldBack(); }
                 if (transition == 1) PostUi(StartRecording);
                 if (transition == -1) PostUi(StopRecording);
-                int noteTransition; consume |= noteTracker.Feed(noteBinding, vk, down, out noteTransition);
+                int noteTransition; consume |= noteTracker.Feed(noteBinding, vk, down, out noteTransition, PhysicallyDown);
                 if (noteTransition == 1) PostUi(() => ToggleNotes("Microphone", "Note"));
-                int meetingTransition; consume |= meetingTracker.Feed(meetingBinding, vk, down, out meetingTransition);
+                int meetingTransition; consume |= meetingTracker.Feed(meetingBinding, vk, down, out meetingTransition, PhysicallyDown);
                 if (meetingTransition == 1) PostUi(() => ToggleNotes(config.MeetingSource == "Computer" ? "Computer" : "Both", "Meeting"));
-                int promptTransition; consume |= promptTracker.Feed(promptBinding, vk, down, out promptTransition);
+                int promptTransition; consume |= promptTracker.Feed(promptBinding, vk, down, out promptTransition, PhysicallyDown);
                 if (promptTransition == 1) PostUi(() => StartRecording(true));
                 if (promptTransition == -1) PostUi(() => { if (sessionAiPrompt) StopRecording(); });
+                if (heldBackVk != 0 && !holdBack)
+                {
+                    if (Shortcut.Normalize(heldBackVk) == key)
+                    {
+                        // Released before the combination completed: deliver the press and its release in order.
+                        if (up) { ReleaseHeldBack(KeyEvent(vk, data.scanCode, data.flags, true)); consume = true; }
+                        else consume = true; // key repeat while waiting
+                    }
+                    else if (down)
+                    {
+                        // Another key: the held-back press goes first, then this one, keeping their order.
+                        if (consume) ReleaseHeldBack(); else { ReleaseHeldBack(KeyEvent(vk, data.scanCode, data.flags, false)); consume = true; }
+                    }
+                }
+                if (holdBack && heldBackVk != 0) consume = true;
+                if (down) { if (consume) consumedDown.Add(key); } else consumedDown.Remove(key);
                 if (consume) return (IntPtr)1;
                 if (vk == Native.VK_ESCAPE && down && (state.Current == AppState.Recording || state.Current == AppState.Processing)) { PostUi(Cancel); return (IntPtr)1; }
             }
@@ -730,6 +806,8 @@ namespace Notewll
             if (hub == null || hub.IsDisposed)
             {
                 hub = new SettingsForm(config, lastRaw, lastCleaned) { CloseToTray = true };
+                hub.SelectEditMode = ChangeEditMode;
+                hub.SetEditMode(config.EditPluginEnabled, editMode);
                 hub.SetIssues(issues); hub.DismissIssues = () => { issues.Clear(); hub.SetIssues(issues); };
                 hub.Notes.IssueReported = ReportIssue;
                 hub.CanTest = () => { if (handsFree != null || handsFreeStarting) StopHandsFree("Paused for a recording or microphone test."); return state.Current == AppState.Idle && VoiceEnrollmentDialog.OpenCount == 0; };
@@ -743,6 +821,7 @@ namespace Notewll
                     next.Save();
                     bool speechChanged = next.AccurateDictationEnabled != config.AccurateDictationEnabled || next.QualityPython != config.QualityPython || next.SpeechLanguage != config.SpeechLanguage;
                     config = next; overlay.ReducedMotion = config.ReducedMotion; dock.Configure(config.ReducedMotion); dock.ConfigureBall(config); dock.SetVisibility(config.ShowToolbar); SetShortcutBindings();
+                    UpdateEditPlugin();
                     if (speechChanged) Prewarm();
                     tray.Text = "Notewll - hold " + config.Hotkey;
                 };
@@ -766,6 +845,7 @@ namespace Notewll
             exiting = true; StopHandsFree(); ThreadPool.QueueUserWorkItem(_ => MyVoiceMatcher.Shutdown()); generation++; liveTimer.Stop();
             if (recorder != null) { var tail = recorder.Stop(); recovery.Audio = tail; }
             if (recoveryWindow != null) recoveryWindow.Dispose();
+            if (editReview != null) editReview.Close();
             dock.Close(); dock.Dispose();
             liveTimer.Stop(); liveTimer.Dispose();
             if (mouseHook != IntPtr.Zero) Native.UnhookWindowsHookEx(mouseHook);

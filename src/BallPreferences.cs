@@ -99,7 +99,7 @@ namespace Notewll
     }
     sealed partial class SettingsForm
     {
-        readonly ComboBox ballAppearance=new ThemedComboBox { DropDownStyle=ComboBoxStyle.DropDownList }, ballGravity=new ThemedComboBox { DropDownStyle=ComboBoxStyle.DropDownList };
+        readonly ComboBox ballAppearance=new ThemedComboBox { DropDownStyle=ComboBoxStyle.DropDownList }, ballGravity=new ThemedComboBox { DropDownStyle=ComboBoxStyle.DropDownList }, ballMovement=new ThemedComboBox { DropDownStyle=ComboBoxStyle.DropDownList, AccessibleName="Ball movement" };
         readonly TrackBar ballSize=new ThemedTrackBar { Minimum=50,Maximum=450,Value=100,TickStyle=TickStyle.None,SmallChange=1,LargeChange=10,AccessibleName="Ball size percentage" };
         readonly TrackBar ballExpandedSize=new ThemedTrackBar { Minimum=100,Maximum=200,Value=100,TickStyle=TickStyle.None,SmallChange=1,LargeChange=10,AccessibleName="Expanded ball size percentage" };
         readonly NumericUpDown ballAngle=new WheelNumber { Minimum=0,Maximum=359,Value=45 };
@@ -116,6 +116,7 @@ namespace Notewll
         {
             var config=source.Copy();
             config.BallAppearance=Convert.ToString(ballAppearance.SelectedItem); config.BallGravity=Convert.ToString(ballGravity.SelectedItem);
+            config.BallMovement=ballMovement.SelectedItem==null ? BallCatalog.Bounce : Convert.ToString(ballMovement.SelectedItem);
             config.BallColorMode=config.BallAppearance=="Color" ? "Solid color" : config.BallAppearance=="Gradient" ? "Gradient" : "Original colors"; config.BallColor1=firstColor; config.BallColor2=secondColor; config.BallGradientAngle=(int)ballAngle.Value; config.ReducedMotion=motionChoice.Checked;
             config.BallSizePercent=ballSize.Value; config.BallExpandedSizePercent=ballExpandedSize.Value; config.BallImagePath=selectedBallImage;
             return config;
@@ -126,7 +127,7 @@ namespace Notewll
             string name=Convert.ToString(ballAppearance.SelectedItem);
             ballLoading=true; ballSize.SetRange(BallCatalog.MinSizePercent(name),BallCatalog.MaxSizePercent(name)); ballLoading=false;
             var config=BallDraft(); var profile=BallCatalog.Profile(config.BallAppearance);
-            float scale=ballAppearance.Width/290f;
+            float scale=ballAppearance.Width/190f;
             int previewHeight=Math.Max(116,Math.Max(BallCatalog.Diameter(config)+70,(int)Math.Ceiling(BallCatalog.ExpandedDiameter*config.BallExpandedSizePercent/200.0)+55));
             ballPreview.Height=(int)Math.Round(previewHeight*scale);
             ballSizeLabel.Text="Ball size: "+ballSize.Value+"%"+(ballSize.Value==100 ? " (default)" : "")+"   |   "+ballSize.Minimum+"% - "+ballSize.Maximum+"%";
@@ -157,7 +158,7 @@ namespace Notewll
         void LoadBallChoices(Config config)
         {
             ballLoading=true; selectedBallImage=config.BallImagePath??""; firstColor=config.BallColor1; secondColor=config.BallColor2;
-            ballAppearance.SelectedItem=config.BallAppearance; ballGravity.SelectedItem=config.BallGravity; ballSize.SetRange(BallCatalog.MinSizePercent(config.BallAppearance),BallCatalog.MaxSizePercent(config.BallAppearance)); ballSize.Value=Math.Max(ballSize.Minimum,Math.Min(ballSize.Maximum,config.BallSizePercent)); ballExpandedSize.Value=config.BallExpandedSizePercent; ballAngle.Value=config.BallGradientAngle;
+            ballAppearance.SelectedItem=config.BallAppearance; ballGravity.SelectedItem=config.BallGravity; ballMovement.SelectedItem=Array.IndexOf(BallCatalog.Movements,config.BallMovement)<0 ? BallCatalog.Bounce : config.BallMovement; ballSize.SetRange(BallCatalog.MinSizePercent(config.BallAppearance),BallCatalog.MaxSizePercent(config.BallAppearance)); ballSize.Value=Math.Max(ballSize.Minimum,Math.Min(ballSize.Maximum,config.BallSizePercent)); ballExpandedSize.Value=config.BallExpandedSizePercent; ballAngle.Value=config.BallGradientAngle;
             ballLoading=false; RefreshBallDraft();
         }
         void PickBallImage()
@@ -172,8 +173,9 @@ namespace Notewll
         void BuildBallPreferences()
         {
             var page=SettingsTab("Ball");
-            Label(page,"Ball appearance",20,16,290,28,12,true,Ink); ballAppearance.Items.AddRange(BallCatalog.Appearances); ballAppearance.SetBounds(20,50,290,32); page.Controls.Add(ballAppearance);
-            Label(page,"Gravity",330,16,290,28,12,true,Ink); ballGravity.Items.AddRange(BallCatalog.Gravities); ballGravity.SetBounds(330,50,290,32); page.Controls.Add(ballGravity);
+            Label(page,"Ball appearance",20,16,190,28,12,true,Ink); ballAppearance.Items.AddRange(BallCatalog.Appearances); ballAppearance.SetBounds(20,50,190,32); page.Controls.Add(ballAppearance);
+            Label(page,"Gravity",226,16,190,28,12,true,Ink); ballGravity.Items.AddRange(BallCatalog.Gravities); ballGravity.SetBounds(226,50,190,32); page.Controls.Add(ballGravity);
+            Label(page,"When thrown",432,16,208,28,12,true,Ink); ballMovement.Items.AddRange(BallCatalog.Movements); ballMovement.SetBounds(432,50,208,32); page.Controls.Add(ballMovement);
             ballSizeLabel=Label(page,"Ball size: 100% (default)",20,98,620,28,11,true,Ink);
             ballSize.SetBounds(20,130,620,38); ballSize.Anchor=AnchorStyles.Top|AnchorStyles.Left|AnchorStyles.Right; page.Controls.Add(ballSize);
             ballExpandedSizeLabel=Label(page,"Expanded ball: 100% (default)",20,180,620,28,11,true,Ink);
@@ -192,6 +194,7 @@ namespace Notewll
             ballNote=Label(page,"The chosen look stays on the expanded tray. Choose Color or Gradient for a plain custom-colored ball.\nSize uses approximate display measurements. Your local image rotates with the ball.",20,542,620,66,9,false,Muted);
             ballAppearance.SelectedIndexChanged+=(s,e)=>{ if(!ballLoading) { RefreshBallDraft(); ballPreview.Drop(); MarkDirty(); } };
             ballGravity.SelectedIndexChanged+=(s,e)=>{ if(!ballLoading) { RefreshBallDraft(); ballPreview.Drop(); MarkDirty(); } };
+            ballMovement.SelectedIndexChanged+=(s,e)=>{ if(!ballLoading) MarkDirty(); };
             ballExpandedSize.ValueChanged+=(s,e)=>{ if(!ballLoading) { RefreshBallDraft(); MarkDirty(); } };
             ballSize.ValueChanged+=(s,e)=>{ if(!ballLoading) { RefreshBallDraft(); MarkDirty(); } };
             ballAngle.ValueChanged+=(s,e)=>{ if(!ballLoading) { RefreshBallDraft(); MarkDirty(); } };

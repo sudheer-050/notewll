@@ -249,14 +249,17 @@ def test_notes_recover_audio_names_and_failed_transcription(tmp_path):
 
 
 @pytest.mark.parametrize("previous,next_text,erased", [
-    ("um hello", "Hello.", 8),
-    ("hello the the world", "Hello the world.", 10),
+    ("um hello", "Hello.", 4),
+    ("hello the the world", "Hello the world.", 5),
     ("hello", "hello there", 0),
     ("raw draft", "", 9),
     ("same", "same", 0),
     # Only the changed words are erased; text that is already right stays on screen.
     ("So I was thinking about the project yesterday and I", "So, I was thinking about the project yesterday, and I", 0),
-    ("Maybe around 30 minutes", "Maybe around three", 10),
+    ("Maybe around 30 minutes", "Maybe around three", 8),
+    ("hello", "Hello.", 1),
+    ("Meet on Monday at noon.", "Meet on Sunday at noon.", 2),
+    ("Meet on Monday.\nBring the report.", "Meet on Sunday.\nBring the report.", 2),
 ])
 def test_live_text_refinement(previous, next_text, erased):
     assert run("--live-edit", previous, next_text).stdout == f"{erased}|{next_text}"
