@@ -210,7 +210,7 @@ namespace Notewll
                 {
                     var doc = hub.Notes.Document; if (doc.Meeting != null) doc.Meeting.CallEndedUtc = meetingLastSeenUtc.ToString("o");
                     autoMeetingRecording = false; hub.ToggleNote(hub.NoteMode, "Meeting"); UpdateDock();
-                    meetingNoticeShown = false; tray.ShowBalloonTip(4000, MeetingLabel(autoMeetingApp), "Recording saved", ToolTipIcon.Info);
+                    meetingNoticeShown = false; AskToKeepMeeting(doc, autoMeetingApp);
                 }
                 return;
             }

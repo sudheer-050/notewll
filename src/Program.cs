@@ -37,6 +37,7 @@ namespace Notewll
             {
                 switch (args[0])
                 {
+                    case "--meeting-save-smoke": MeetingSaveVerification.Run(args[1]); return 0;
                     case "--edit-smoke": NotewllEditVerification.Run(); return 0;
                     case "--configure-startup":
                         {

@@ -9,8 +9,8 @@ using System.Web.Script.Serialization;
 [assembly: System.Reflection.AssemblyTitle("Notewll")]
 [assembly: System.Reflection.AssemblyProduct("Notewll")]
 #if !STORE_BUILD
-[assembly: System.Reflection.AssemblyVersion("0.14.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.14.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.14.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.14.1.0")]
 #endif
 
 namespace Notewll

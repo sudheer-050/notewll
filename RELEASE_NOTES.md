@@ -1,4 +1,9 @@
-﻿# Notewll 0.14.0 - Notewll Edit, a smoother ball and a cleaner Preferences
+﻿# Notewll 0.14.1 - choose whether to keep each meeting
+
+- When a meeting that Notewll recorded automatically ends, a popup in the corner shows its name and length and asks Save or Discard. Save (or closing the popup) keeps the recording and transcript; Discard moves them to Notewll's .deleted folder, where they can still be recovered. Discard waits for the transcript to finish if it is still being written.
+- Meetings are still found automatically - Teams, Zoom, Webex and Slack apps, and Google Meet, Teams, Zoom and Webex in a browser - and record your microphone and computer audio when the meeting source is Both.
+
+## Notewll 0.14.0 - Notewll Edit, a smoother ball and a cleaner Preferences
 
 - New optional Notewll Edit plugin (Preferences > AI prompts > Enable the Notewll Edit plugin). Pick a mode from the ball, the tray or the hub: Regular types what you say, Prompt turns it into a prompt for the AI you are using, and Coding edits the code you have selected. Say the change you want and Notewll shows only the lines it would replace in a review window; say "apply this change" or "keep the original". It uses the AI engine you chose; nothing changes in your editor until you apply it. Off by default.
 - The ball opens and closes in under a fifth of a second and no longer stutters: each frame draws the ball once instead of five times, and the window moves and resizes in one step.

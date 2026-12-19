@@ -103,7 +103,7 @@ namespace Notewll
             mode.SelectedIndexChanged += (s, e) => { RefreshState(); if (!populating) { preferredSource = SelectedMode(); if (SourceChanged != null) SourceChanged(preferredSource); } };
             title.TextChanged += Edited; name.TextChanged += Edited; written.TextChanged += Edited;
             saveTimer.Tick += (s, e) => { saveTimer.Stop(); SaveEdits(); };
-            pulse.Tick += (s, e) => RefreshState(); pulse.Start();
+            pulse.Tick += (s, e) => { if (pendingDiscard != null && !Busy) { var note = pendingDiscard; pendingDiscard = null; Discard(note); } RefreshState(); }; pulse.Start();
             BuildReviewTools(library, workspace, noteTab, transcriptTab, search, copy, folder);
             BuildNotesBrowser(search);
             BuildConversationTools();
@@ -350,6 +350,19 @@ namespace Notewll
             var clearHistory = manage.DropDownItems.Add("Clear history...", null, (s, e) => { if (ClearHistory != null) ClearHistory(); }); clearHistory.Enabled = !Busy && ClearHistory != null;
             menu.Items.Add(review); menu.Items.Add(recordings); menu.Items.Add(export); menu.Items.Add(manage);
             menu.Show(anchor, new Point(0, anchor.Height));
+        }
+        NoteDocument pendingDiscard;
+        // Delete a just-finished recording without asking (the caller already asked). While its transcript is
+        // still being written, wait for that to finish first.
+        internal void Discard(NoteDocument note)
+        {
+            if (note == null) return;
+            if (session != null && ReferenceEquals(session.Document, note) && session.Busy) { pendingDiscard = note; return; }
+            saveTimer.Stop();
+            if (session != null && ReferenceEquals(session.Document, note)) { session.Dispose(); session = null; }
+            store.Delete(note); populating = true; documents.Remove(note); history.Items.Remove(note);
+            if (ReferenceEquals(selected, note)) { selected = null; written.Clear(); transcript.Clear(); title.Clear(); populating = false; Select(documents.FirstOrDefault()); }
+            populating = false; RefreshState();
         }
         void DeleteSelected()
         {
