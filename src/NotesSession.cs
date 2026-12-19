@@ -253,6 +253,7 @@ namespace Notewll
                 lock (Document)
                 {
                     // Conversations retain recognized words; dictation cleanup does not rewrite this record.
+                    if (Document.Segments.Any(s => s.VoiceEmbedding != null)) MeetingVoices.Regroup(Document);
                     Document.Status = !String.IsNullOrEmpty(Document.CaptureError) ? "Audio stopped - " + Document.CaptureError : Document.Segments.Any(s => !s.Complete) ? "Saved - transcription needs retry" : "Saved";
                     store.Save(Document);
                 }

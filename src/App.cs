@@ -350,7 +350,7 @@ namespace Notewll
         {
             overlay.InputLevel = () => handsFree != null ? handsFree.Level : recorder != null ? recorder.SoundLevel : MicRecorder.AnyListening ? MicRecorder.ListeningLevel : hub != null ? hub.NoteSoundLevel : 0;
             dock.InputLevel = overlay.InputLevel;
-            try { config = Config.Load(); }
+            try { config = Config.Load(); NoteStore.MeetingCopyFormat = config.MeetingCopyFormat; }
             catch (InvalidDataException ex) { config = new Config(); MessageBox.Show(ex.Message + " Defaults will be used.", "Notewll"); }
             overlay.ReducedMotion = config.ReducedMotion;
             try { PromptCrafter.EnsureGuides(); } catch { } // editable copies in Documents\Notewll\Prompt guides
@@ -820,7 +820,7 @@ namespace Notewll
                     if (next.StartWithWindows || next.StartWithWindows != Startup.Enabled) Startup.Set(next.StartWithWindows);
                     next.Save();
                     bool speechChanged = next.AccurateDictationEnabled != config.AccurateDictationEnabled || next.QualityPython != config.QualityPython || next.SpeechLanguage != config.SpeechLanguage;
-                    config = next; overlay.ReducedMotion = config.ReducedMotion; dock.Configure(config.ReducedMotion); dock.ConfigureBall(config); dock.SetVisibility(config.ShowToolbar); SetShortcutBindings();
+                    config = next; NoteStore.MeetingCopyFormat = config.MeetingCopyFormat; overlay.ReducedMotion = config.ReducedMotion; dock.Configure(config.ReducedMotion); dock.ConfigureBall(config); dock.SetVisibility(config.ShowToolbar); SetShortcutBindings();
                     UpdateEditPlugin();
                     if (speechChanged) Prewarm();
                     tray.Text = "Notewll - hold " + config.Hotkey;

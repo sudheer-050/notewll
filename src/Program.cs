@@ -37,6 +37,8 @@ namespace Notewll
             {
                 switch (args[0])
                 {
+                    case "--speaker-check": SpeakerVerification.Run(args[1]); return 0;
+                    case "--export-formats-smoke": ExportVerification.Run(args[1]); return 0;
                     case "--meeting-save-smoke": MeetingSaveVerification.Run(args[1]); return 0;
                     case "--edit-smoke": NotewllEditVerification.Run(); return 0;
                     case "--configure-startup":
@@ -664,7 +666,7 @@ namespace Notewll
             Application.DoEvents();
             using (var bitmap = new System.Drawing.Bitmap(form.Width, form.Height)) { form.DrawToBitmap(bitmap, new System.Drawing.Rectangle(System.Drawing.Point.Empty, form.Size)); bitmap.Save(path); }
         }
-        static void CaptureHub(Form form, string path)
+        internal static void CaptureHub(Form form, string path)
         {
             Application.DoEvents(); RefreshPreview(form); Application.DoEvents(); RefreshPreview(form);
             using (var image = new System.Drawing.Bitmap(form.Width, form.Height))

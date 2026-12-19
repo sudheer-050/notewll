@@ -118,13 +118,17 @@ namespace Notewll
     sealed partial class SettingsForm
     {
         readonly CheckBox meetingReminders = new ThemedCheckBox { Text = "Remind me about imported meetings while Notewll runs", AutoSize = true };
+        readonly ComboBox meetingCopyFormat = new ThemedComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Format of the meeting copy in Documents, Notewll Meetings" };
         readonly CheckBox autoRecordMeetings = new ThemedCheckBox { Text = "Record meetings automatically (Teams, Meet, Zoom, Webex, Slack)", AutoSize = true };
         void BuildCalendarControls(Panel page, int top)
         {
             meetingReminders.Checked = source.MeetingReminders; meetingReminders.CheckedChanged += (s, e) => MarkDirty(); Setting(page, meetingReminders, top);
             autoRecordMeetings.Checked = source.AutoRecordMeetings; autoRecordMeetings.CheckedChanged += (s, e) => MarkDirty(); Setting(page, autoRecordMeetings, top + 38);
-            Label(page, "Starts when a call app opens your microphone and stops 30 seconds after the call ends. A notice appears each time; click it to stop. Get permission from the people you record.", 20, top + 76, 620, 50, 9, false, Muted);
+            Label(page, "Starts when a call app opens your microphone and stops 30 seconds after the call ends, then asks whether to save or discard it. Get permission from the people you record.", 20, top + 76, 620, 50, 9, false, Muted);
             Button(page, "Calendar & upcoming meetings", 20, top + 134, 330, (s, e) => ShowMeetingCalendar());
+            Label(page, "Save a copy as", 366, top + 140, 110, 28, 10, false, Ink);
+            meetingCopyFormat.Items.AddRange(NoteExport.FormatNames); meetingCopyFormat.SelectedItem = Array.IndexOf(NoteExport.FormatNames, source.MeetingCopyFormat) < 0 ? "Text" : source.MeetingCopyFormat;
+            meetingCopyFormat.SetBounds(480, top + 136, 160, 32); meetingCopyFormat.SelectedIndexChanged += (s, e) => MarkDirty(); page.Controls.Add(meetingCopyFormat);
         }
         void ShowMeetingCalendar()
         {

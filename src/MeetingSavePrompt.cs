@@ -76,7 +76,16 @@ namespace Notewll
                 discard.PerformClick(); Application.DoEvents();
                 if (!discarded) throw new Exception("Discard button did not discard.");
             }
-            Console.Write("meeting-save-ok|discard-removes|keep-untouched|recoverable|popup");
+            using (var hub = new SettingsForm(new Config(), "", "", store))
+            {
+                hub.Show(); Application.DoEvents(); hub.ShowPage("Preferences"); hub.SelectSettingsCategory("Notes"); Application.DoEvents();
+                var copy = Descendants(hub).OfType<ComboBox>().First(c => c.AccessibleName != null && c.AccessibleName.StartsWith("Format of the meeting copy"));
+                if (copy.Items.Count != NoteExport.Formats.Length || Convert.ToString(copy.SelectedItem) != "Text") throw new Exception("Meeting copy format choices are wrong.");
+                var scroll = copy.Parent as ScrollableControl; if (scroll != null) scroll.ScrollControlIntoView(copy);
+                Program.CaptureHub(hub, System.IO.Path.Combine(root, "preferences-meetings.png"));
+                hub.CloseToTray = false;
+            }
+            Console.Write("meeting-save-ok|discard-removes|keep-untouched|recoverable|popup|copy-format-setting");
         }
         static System.Collections.Generic.IEnumerable<Control> Descendants(Control root) { foreach (Control c in root.Controls) { yield return c; foreach (var n in Descendants(c)) yield return n; } }
     }

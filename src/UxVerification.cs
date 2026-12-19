@@ -166,10 +166,10 @@ namespace Notewll
                 if (transcript.Height < 100 || transcript.Width < 200) throw new Exception("Conversation reading area is crowded at minimum size.");
                 Snapshot(hub, Path.Combine(root, "conversation-minimum.png")); hub.Size = originalSize; Application.DoEvents();
                 Dialog(hub, "export", root, () => Invoke(hub.Notes, "ShowExportDialog"), dialog => {
-                    var all = Controls(dialog).ToArray(); var choices = all.OfType<ComboBox>().ToArray(); if (choices.Length != 1 || all.OfType<Button>().Any(button => button.Text.Contains("CSV") || button.Text.Contains("Word") || button.Text.Contains("Excel"))) throw new Exception("Editable document export remains available.");
+                    var all = Controls(dialog).ToArray(); var format = all.OfType<ComboBox>().Single(c => c.AccessibleName == "Export format"); if (format.Items.Count != NoteExport.Formats.Length) throw new Exception("Export does not offer every format."); var choices = all.OfType<ComboBox>().Where(c => c.AccessibleName == "Export content").ToArray(); if (choices.Length != 1) throw new Exception("Export content choice is missing.");
                     var preview = all.OfType<RichTextBox>().Single(); if (!preview.ReadOnly || preview.Text.StartsWith("#") || preview.Text.Contains("Personal notes")) throw new Exception("Conversation preview has markup or leaked annotations.");
                     choices[0].SelectedIndex = 1; if (!preview.Text.Contains("Keep personal notes separate.") || preview.Text.Contains("original words")) throw new Exception("Personal-note export scope leaks conversation."); choices[0].SelectedIndex = 0;
-                    var save = all.OfType<Button>().Single(button => button.Text == "Save PDF..."); if (save.Bottom > save.Parent.ClientSize.Height || preview.Height < 70) throw new Exception("Export controls are clipped.");
+                    var save = all.OfType<Button>().Single(button => button.Text == "Save..."); if (save.Bottom > save.Parent.ClientSize.Height || preview.Height < 70) throw new Exception("Export controls are clipped.");
                 });
                 string ids = config.NoteMicrophoneId + "|" + config.NoteOutputId;
                 Dialog(hub, "devices-cancel", root, () => Invoke(hub.Notes, "ShowDevices"), dialog => { });

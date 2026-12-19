@@ -83,20 +83,25 @@ class Worker:
             from resemblyzer import VoiceEncoder, preprocess_wav
             if self.encoder is None:
                 self.encoder = VoiceEncoder(device="cpu")
-            # Short windows detect voice changes within a transcription segment.
-            for segment in result["segments"]:
-                words = segment.get("words", [])
-                groups = []
-                for word in words:
-                    if not groups or word["end"] - groups[-1][0]["start"] > 3:
+            # Speakers change at pauses, so a turn ends at a pause, more readily after a sentence ends.
+            # Each turn gets its own voice print; the app groups the prints into speakers.
+            groups = []
+            for word in (w for segment in result["segments"] for w in segment.get("words", [])):
+                if groups:
+                    previous = groups[-1][-1]
+                    pause = word["start"] - previous["end"]
+                    sentence_end = previous["word"].strip()[-1:] in ".?!"
+                    if pause > 0.6 or (sentence_end and pause > 0.15) or word["end"] - groups[-1][0]["start"] > 8:
                         groups.append([])
-                    groups[-1].append(word)
-                for group in groups:
-                    start, end = group[0]["start"], group[-1]["end"]
-                    clip = preprocess_wav(audio[int(start * 16000):int(end * 16000)], source_sr=16000)
-                    embedding = self.encoder.embed_utterance(clip).tolist() if len(clip) >= 16000 else None
-                    turns.append({"start": start, "end": end,
-                                  "text": "".join(w["word"] for w in group).strip(), "embedding": embedding})
+                else:
+                    groups.append([])
+                groups[-1].append(word)
+            for group in groups:
+                start, end = group[0]["start"], group[-1]["end"]
+                clip = preprocess_wav(audio[int(start * 16000):int(end * 16000) + 1600], source_sr=16000)
+                embedding = self.encoder.embed_utterance(clip).tolist() if len(clip) >= 4800 else None
+                turns.append({"start": start, "end": end,
+                              "text": "".join(w["word"] for w in group).strip(), "embedding": embedding})
         if request.get("voices") and result["text"].strip() and not turns:
             turns.append({"start": 0, "end": len(audio) / 16000, "text": result["text"].strip(), "embedding": None})
         return {"text": result["text"].strip(), "turns": turns}

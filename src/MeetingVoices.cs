@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace Notewll
 {
@@ -12,20 +14,91 @@ namespace Notewll
             for (int i = 0; i < a.Length; i++) { dot += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
             return aa == 0 || bb == 0 ? -1 : dot / Math.Sqrt(aa * bb);
         }
+        const double SameVoice = 0.72;  // average voice-print similarity that joins two groups of reliable turns
+        const double ReliableSeconds = 1.5;  // shorter turns give noisy prints: they join the nearest speaker instead of starting one
+        static double Seconds(NoteSegment s) { return s.Frames / 16000.0; }
+        // In a meeting that records both sources, the microphone is the user; only the call audio needs separating.
+        static bool Separates(NoteDocument note, string source) { return !(source == "Microphone" && note.Mode == "Both"); }
+        static double[] Unit(double[] v) { double n = Math.Sqrt(v.Sum(x => x * x)); return n == 0 ? v : v.Select(x => x / n).ToArray(); }
+        static double[] Centroid(IEnumerable<NoteSegment> group)
+        {
+            var sum = new double[256]; foreach (var s in group) { var u = Unit(s.VoiceEmbedding); for (int i = 0; i < 256; i++) sum[i] += u[i]; }
+            return sum;
+        }
+        static bool Generic(string label) { return String.IsNullOrWhiteSpace(label) || label == "Unassigned speaker" || Regex.IsMatch(label, @"^Speaker \d+$"); }
+        static bool Printed(NoteSegment s) { return s.VoiceEmbedding != null && s.VoiceEmbedding.Length == 256; }
+
+        // Live labels while recording: each turn joins the speaker whose voice it is closest to.
         public static void Assign(NoteDocument note, NoteSegment turn)
         {
-            // ponytail: online cosine clustering; overlap and very short turns remain unassigned.
-            if (turn.VoiceEmbedding == null) { turn.VoiceId = ""; turn.SpeakerLabel = "Unassigned speaker"; return; }
-            var match = note.Segments.Where(s => s != turn && s.Source == turn.Source && !String.IsNullOrEmpty(s.VoiceId))
-                .Select(s => new { Segment = s, Score = Similarity(s.VoiceEmbedding, turn.VoiceEmbedding) }).OrderByDescending(s => s.Score).FirstOrDefault();
-            turn.VoiceId = match != null && match.Score >= 0.78 ? match.Segment.VoiceId : "Speaker " + (note.Segments.Where(s => !String.IsNullOrEmpty(s.VoiceId)).Select(s => s.VoiceId).Distinct().Count() + 1);
-            if (match != null && match.Score >= 0.78) turn.SpeakerLabel = match.Segment.SpeakerLabel;
             var names = Introductions.Find(turn.RawText);
-            if (names.Count == 1)
+            if (!Separates(note, turn.Source))
+            {
+                turn.VoiceId = ""; turn.SpeakerLabel = "";
+                if (names.Count == 1) { turn.Introduction = names[0]; if (!note.NameEdited) note.UserName = names[0]; }
+                return;
+            }
+            if (!Printed(turn)) { turn.VoiceEmbedding = null; turn.VoiceId = ""; turn.SpeakerLabel = "Unassigned speaker"; }
+            else
+            {
+                var best = note.Segments.Where(s => s != turn && s.Source == turn.Source && !String.IsNullOrEmpty(s.VoiceId) && Printed(s)).GroupBy(s => s.VoiceId)
+                    .Select(g => new { Id = g.Key, Label = g.Select(s => s.SpeakerLabel).FirstOrDefault(l => !Generic(l)), Score = Similarity(Centroid(g.Where(s => Seconds(s) >= ReliableSeconds).DefaultIfEmpty(g.First())), turn.VoiceEmbedding) })
+                    .OrderByDescending(s => s.Score).FirstOrDefault();
+                bool joins = best != null && (best.Score >= SameVoice || Seconds(turn) < ReliableSeconds && best.Score >= 0.45);
+                turn.VoiceId = joins ? best.Id : "Speaker " + (note.Segments.Where(s => Separates(note, s.Source)).Select(s => s.VoiceId).Where(v => !String.IsNullOrEmpty(v)).Distinct().Count() + 1);
+                turn.SpeakerLabel = joins && best.Label != null ? best.Label : "";
+            }
+            if (names.Count == 1 && !String.IsNullOrEmpty(turn.VoiceId))
             {
                 turn.Introduction = names[0]; turn.SpeakerLabel = names[0];
                 foreach (var previous in note.Segments.Where(s => s.VoiceId == turn.VoiceId)) previous.SpeakerLabel = names[0];
                 if (!note.Participants.Contains(names[0])) note.Participants.Add(names[0]);
+            }
+        }
+
+        // After the meeting: regroup every turn using the whole recording, which corrects early guesses.
+        // Reliable turns are grouped by average similarity; short turns join the closest group;
+        // turns without a voice print take the speaker of the nearest turn when it is within 1.5 seconds.
+        public static void Regroup(NoteDocument note)
+        {
+            foreach (var source in note.Segments.Select(s => s.Source).Distinct().Where(src => Separates(note, src)).ToArray())
+            {
+                var turns = note.Segments.Where(s => s.Source == source && s.Complete && !String.IsNullOrWhiteSpace(s.RawText)).OrderBy(s => s.StartFrame).ToList();
+                var printed = turns.Where(Printed).ToList();
+                if (printed.Count == 0) continue;
+                var reliable = printed.Where(s => Seconds(s) >= ReliableSeconds).ToList(); if (reliable.Count == 0) reliable = printed.ToList();
+                var units = reliable.Select(s => Unit(s.VoiceEmbedding)).ToArray(); int n = units.Length;
+                var link = new double[n, n];
+                for (int i = 0; i < n; i++) for (int j = i; j < n; j++) { double d = 0; for (int k = 0; k < 256; k++) d += units[i][k] * units[j][k]; link[i, j] = link[j, i] = d; }
+                var members = Enumerable.Range(0, n).Select(i => new List<int> { i }).ToArray(); var alive = Enumerable.Range(0, n).ToList();
+                while (alive.Count > 1)
+                {
+                    int a = -1, b = -1; double top = double.MinValue;
+                    for (int x = 0; x < alive.Count; x++) for (int y = x + 1; y < alive.Count; y++) if (link[alive[x], alive[y]] > top) { top = link[alive[x], alive[y]]; a = alive[x]; b = alive[y]; }
+                    if (top < SameVoice) break;
+                    foreach (int k in alive) if (k != a && k != b) link[a, k] = link[k, a] = (link[a, k] * members[a].Count + link[b, k] * members[b].Count) / (members[a].Count + members[b].Count);
+                    members[a].AddRange(members[b]); alive.Remove(b);
+                }
+                var clusters = alive.Select(k => members[k].Select(i => reliable[i]).ToList()).ToList();
+                var centroids = clusters.Select(c => Centroid(c)).ToList();
+                foreach (var turn in printed.Except(reliable)) clusters[Enumerable.Range(0, centroids.Count).OrderByDescending(k => Similarity(centroids[k], turn.VoiceEmbedding)).First()].Add(turn);
+                // Number speakers by first appearance; keep names from introductions or earlier corrections.
+                int number = 0;
+                foreach (var cluster in clusters.OrderBy(c => c.Min(s => s.StartFrame)))
+                {
+                    string id = "Speaker " + (++number);
+                    string name = cluster.Where(s => !String.IsNullOrWhiteSpace(s.Introduction) && !s.Introduction.Contains(",")).Select(s => s.Introduction).FirstOrDefault()
+                        ?? cluster.Select(s => s.SpeakerLabel).Where(l => !Generic(l)).GroupBy(l => l).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+                    foreach (var s in cluster) { s.VoiceId = id; s.SpeakerLabel = name ?? ""; }
+                    if (name != null && !note.Participants.Contains(name)) note.Participants.Add(name);
+                }
+                foreach (var turn in turns.Where(s => !Printed(s)))
+                {
+                    var nearest = printed.Select(s => new { Segment = s, Gap = Math.Max(0, Math.Max(s.StartFrame - (turn.StartFrame + turn.Frames), turn.StartFrame - (s.StartFrame + s.Frames))) / 16000.0 })
+                        .OrderBy(x => x.Gap).First();
+                    if (nearest.Gap <= 1.5) { turn.VoiceId = nearest.Segment.VoiceId; turn.SpeakerLabel = nearest.Segment.SpeakerLabel; }
+                    else { turn.VoiceId = ""; turn.SpeakerLabel = "Unassigned speaker"; }
+                }
             }
         }
         public static string ReviewIndex(NoteDocument note)

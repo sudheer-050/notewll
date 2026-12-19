@@ -1,4 +1,11 @@
-﻿# Notewll 0.14.1 - choose whether to keep each meeting
+﻿# Notewll 0.14.2 - export in any format, clearer speakers
+
+- Export now lets you choose the format: PDF, Word, Excel, CSV, JSON, Markdown, Text, HTML or Subtitles (SRT). Notewll offers your last choice first. PDF, Word and Text save the preview exactly as shown; Excel and CSV list each spoken line with its time and speaker; JSON keeps the full record (meeting details, each line with start and end times, speaker and source); SRT gives timed captions.
+- Redactions apply to every format: each passage you redact in the preview is replaced with [REDACTED] wherever it appears.
+- Speakers in a meeting are separated more accurately. A turn now ends where the speaker pauses, so two people are no longer merged into one line; short replies such as "Yes." are attributed to a speaker instead of left unassigned; and when the meeting ends Notewll regroups every turn using the whole recording, which corrects early guesses and stops one person being split into several speakers. In a meeting recorded from microphone and computer, your own lines are labeled with your name and are not counted as a call participant. Names from introductions and your corrections are kept.
+- Choose the format of the meeting copy Notewll keeps in Documents\Notewll Meetings (Preferences, next to automatic meeting recording). Discarding or deleting a meeting removes its copy as well.
+
+## Notewll 0.14.1 - choose whether to keep each meeting
 
 - When a meeting that Notewll recorded automatically ends, a popup in the corner shows its name and length and asks Save or Discard. Save (or closing the popup) keeps the recording and transcript; Discard moves them to Notewll's .deleted folder, where they can still be recovered. Discard waits for the transcript to finish if it is still being written.
 - Meetings are still found automatically - Teams, Zoom, Webex and Slack apps, and Google Meet, Teams, Zoom and Webex in a browser - and record your microphone and computer audio when the meeting source is Both.

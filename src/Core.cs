@@ -9,8 +9,8 @@ using System.Web.Script.Serialization;
 [assembly: System.Reflection.AssemblyTitle("Notewll")]
 [assembly: System.Reflection.AssemblyProduct("Notewll")]
 #if !STORE_BUILD
-[assembly: System.Reflection.AssemblyVersion("0.14.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.14.1.0")]
+[assembly: System.Reflection.AssemblyVersion("0.14.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.14.2.0")]
 #endif
 
 namespace Notewll
@@ -54,6 +54,7 @@ namespace Notewll
         public string SpeechLanguage { get; set; }
         public bool RichSnippetPaste { get; set; }
         public bool MeetingReminders { get; set; }
+        public string MeetingCopyFormat { get; set; } // format of the automatic copy in Documents\Notewll Meetings
         // Start a meeting recording when a call app (Teams, Meet, Zoom, Webex, Slack) opens the microphone; stop when the call ends.
         public bool AutoRecordMeetings { get; set; }
         // AI prompts: "Raw" types what was said; "WakeWord" rewrites when a dictation starts with an AI's name;
@@ -126,7 +127,7 @@ namespace Notewll
             BallAppearance="Moon"; BallGravity="Earth"; BallMovement=BallCatalog.Bounce; BallColorMode="Original colors"; BallColor1="#B9C1CB"; BallColor2="#F2F0D9"; BallGradientAngle=45;
             TypingWordsPerMinute = 40;
             HandsFreeApps = ""; QualityPython = ""; HandsFreePython = ""; QualityEnabled = false;
-            NotesSort = "Newest"; ExportFormat = "PDF"; WritingStyle = "Standard";
+            NotesSort = "Newest"; ExportFormat = "PDF"; MeetingCopyFormat = "Text"; WritingStyle = "Standard";
             UpdateManifestUrl = UpdatePublisherThumbprint = ""; Theme = "System"; ShowToolbar = true; ShowVoiceIndicator = false; ReduceNoise = true; ReducedMotion = false; NoteMicrophoneId = NoteOutputId = ""; Personalization = new List<PersonalRule>();
             SmartCleanupEnabled = false;
             Hotkey = "F8"; NotesHotkey = "Ctrl+Shift+N"; MeetingHotkey = "Ctrl+Shift+M"; PromptHotkey = "Ctrl+Alt+Space"; NotesSource = "Microphone"; MeetingSource = "Both"; ToolbarX = ToolbarY = Int32.MinValue; Microphone = DefaultMic; CleanupEnabled = true; AutoPaste = true; LiveWriting = true; PasteMethod = "Auto"; StartWithWindows = true; AutoStartStt = true;
@@ -197,7 +198,9 @@ namespace Notewll
             PromptHotkey = Shortcut.Format(Shortcut.Parse(PromptHotkey));
             if (Personalization == null) Personalization = new List<PersonalRule>();
             if (Array.IndexOf(new[] { "Newest", "Oldest", "Title", "Longest" }, NotesSort) < 0) throw new InvalidDataException("Choose a valid note sort order.");
-            if (Array.IndexOf(new[] { "PDF", "Word", "Excel", "CSV" }, ExportFormat) < 0) throw new InvalidDataException("Choose a valid export format.");
+            if (Array.IndexOf(NoteExport.FormatNames, ExportFormat) < 0) throw new InvalidDataException("Choose a valid export format.");
+            if (MeetingCopyFormat == null) MeetingCopyFormat = "Text"; // settings saved before 0.14.2
+            if (Array.IndexOf(NoteExport.FormatNames, MeetingCopyFormat) < 0) throw new InvalidDataException("Choose a valid meeting copy format.");
             if (Array.IndexOf(new[] { "Standard", "Chat", "Email", "Code" }, WritingStyle) < 0) throw new InvalidDataException("Choose a valid writing style.");
             if (TypingWordsPerMinute < 10 || TypingWordsPerMinute > 250) throw new InvalidDataException("Choose a typing speed from 10 to 250 words per minute.");
             if (!ThemeColors.Valid(Theme)) Theme = "System";

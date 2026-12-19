@@ -171,22 +171,27 @@ namespace Notewll
                 ExportMeetingText(note);
             }
         }
-        // Finished meetings also get a plain-text copy in Documents\Notewll Meetings, one file per meeting, kept current.
+        // Finished meetings also get a copy in Documents\Notewll Meetings, one file per meeting, kept current,
+        // in the format chosen in Preferences (plain text unless changed).
+        internal static string MeetingCopyFormat = "Text";
         public static string MeetingFolder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Notewll Meetings"); } }
         void ExportMeetingText(NoteDocument note)
         {
-            if (note.Kind != "Meeting" || note.Status == "Recording" || note.DeletedUtc != null) return;
+            if (note.Kind != "Meeting" || note.Status == "Recording") return;
             if (!String.Equals(Root, Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LocalDictation", "Notes")), StringComparison.OrdinalIgnoreCase)) return; // test and diagnostic stores stay private
             try
             {
                 string folder = MeetingFolder; Directory.CreateDirectory(folder);
-                string tag = "(" + note.Id.Substring(0, 8) + ").txt";
+                var format = NoteExport.Formats.FirstOrDefault(f => f[0] == MeetingCopyFormat) ?? NoteExport.Formats.First(f => f[0] == "Text");
+                string tag = "(" + note.Id.Substring(0, 8) + ")", extension = format[1];
+                if (note.DeletedUtc != null) { foreach (var copy in Directory.GetFiles(folder, "*" + tag + ".*")) File.Delete(copy); return; } // deleted or discarded: no copy left behind
                 DateTime created; DateTime.TryParse(note.CreatedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out created);
                 string name = note.Meeting != null && !String.IsNullOrWhiteSpace(note.Meeting.Name) ? note.Meeting.Name : note.Meeting != null && note.Meeting.App != null ? note.Meeting.App + " meeting" : "Meeting";
                 foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, ' ');
                 name = Regex.Replace(name, @"\s+", " ").Trim(); if (name.Length > 80) name = name.Substring(0, 80).Trim();
-                string path = Path.Combine(folder, created.ToLocalTime().ToString("yyyy-MM-dd HH-mm") + " " + name + " " + tag);
-                foreach (var old in Directory.GetFiles(folder, "*" + tag)) if (!String.Equals(old, path, StringComparison.OrdinalIgnoreCase)) File.Delete(old);
+                string path = Path.Combine(folder, created.ToLocalTime().ToString("yyyy-MM-dd HH-mm") + " " + name + " " + tag + extension);
+                foreach (var old in Directory.GetFiles(folder, "*" + tag + ".*")) if (!String.Equals(old, path, StringComparison.OrdinalIgnoreCase)) File.Delete(old);
+                if (extension != ".txt") { NoteExport.Save(note, path); return; }
                 var text = new StringBuilder();
                 text.AppendLine(note.Title).AppendLine(new string('=', Math.Min(60, Math.Max(10, note.Title.Length)))).AppendLine();
                 foreach (var row in MeetingInfo.Rows(note)) text.AppendLine(row.Key + ": " + row.Value);
