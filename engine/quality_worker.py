@@ -62,7 +62,8 @@ class Worker:
                 # English falls back to the multilingual base model rather than losing the recording.
                 path = cache / "base.pt"
             if not path.is_file():
-                raise RuntimeError("Install the Whisper " + model_name + " model first")
+                raise RuntimeError("Notewll Clarity is not set up yet. Turn on " + ("Enhanced meeting speech" if model_name == "small.en" else "Other languages")
+                                   + " in Preferences > Optional features.")
             self.model = whisper.load_model(str(path), device="cpu")
             self.model_name = model_name
         audio = np.frombuffer(base64.b64decode(request["pcm"]), dtype="<i2").astype(np.float32) / 32768

@@ -45,13 +45,17 @@ Notes save atomically and have recovery copies. Optional encrypted snapshots dep
 3. The floating ball appears automatically after installation and at Windows sign-in. The dashboard stays closed. Open Notewll from the tray to test your microphone in Try Notewll. Turn Windows startup off in Preferences if desired.
 4. Set writing behavior on Style. Additional speech languages require Optional features > Set up multilingual speech.
 
-The multilingual Whisper base model is about 145 MB; its Python environment and packages need additional disk/RAM. Models download only during optional setup. The Windows preview is unsigned and does not enable signing-based automatic installation.
+The Notewll Clarity multilingual model is about 145 MB; its Python environment and packages need additional disk/RAM. Models download only during optional setup. The Windows preview is unsigned and does not enable signing-based automatic installation.
 
 ## Privacy and acceptance
 
 The Windows app processes speech and notes locally. Deliberately recorded notes retain audio and text in the existing LocalDictation data folder. Compatibility installation identifiers and a LocalDictation.exe alias preserve older shortcuts. The separate browser demo may use its browser provider's speech service.
 
 No universal recognition accuracy, perfect speaker authentication, cross-app compatibility or Microsoft Store certification is claimed. Real microphone/call capture, desktop insertion, multilingual accuracy, mixed-DPI hardware and Narrator require normal-desktop acceptance. Existing experimental macOS source is retained in this repository; this release supplies the Windows installer.
+
+## Credits
+
+Notewll's speech runs on your PC using open-source components: [Vosk](https://alphacephei.com/vosk/) (Apache 2.0) for standard offline English; [OpenAI Whisper](https://github.com/openai/whisper) (MIT) for Notewll Clarity meeting and multilingual speech; [Resemblyzer](https://github.com/resemble-ai/Resemblyzer) (Apache 2.0) for the voice prints that separate speakers; and Silero VAD (MIT) for speech detection. Their licenses apply to those components.
 
 ## Build and verify
 

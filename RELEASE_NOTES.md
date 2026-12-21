@@ -1,4 +1,10 @@
-﻿# Notewll 0.14.2 - export in any format, clearer speakers
+﻿# Notewll 0.14.3 - you, kept apart from the call; Notewll Clarity
+
+- Your words and other people's words are kept apart in meetings. Your microphone is always you and the call audio is always the others. When you use speakers instead of headphones, your microphone also hears the call; those lines repeat what the call audio already has at the same moment, so Notewll now takes them out of the transcript and exports instead of showing them as yours. Lines where you actually speak stay yours. (Tested with call audio leaking into the microphone: every leaked line was removed and every one of your lines was kept.)
+- The meeting and multilingual speech engine is now called Notewll Clarity throughout Notewll and its guides. If it is not set up, notes say which option to turn on in Preferences > Optional features instead of naming a model file.
+- The README gains a Credits section for the open-source speech components Notewll uses.
+
+## Notewll 0.14.2 - export in any format, clearer speakers
 
 - Export now lets you choose the format: PDF, Word, Excel, CSV, JSON, Markdown, Text, HTML or Subtitles (SRT). Notewll offers your last choice first. PDF, Word and Text save the preview exactly as shown; Excel and CSV list each spoken line with its time and speaker; JSON keeps the full record (meeting details, each line with start and end times, speaker and source); SRT gives timed captions.
 - Redactions apply to every format: each passage you redact in the preview is replaced with [REDACTED] wherever it appears.

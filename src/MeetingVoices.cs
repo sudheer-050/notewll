@@ -56,6 +56,30 @@ namespace Notewll
             }
         }
 
+        // Without headphones the microphone also hears the call. Those microphone lines repeat what the
+        // computer audio already has at the same moment, so they are taken out of the transcript and kept
+        // in note.Echoes: other people's words are never attributed to you. Lines where you speak stay yours.
+        static string[] Words(string text) { return Regex.Matches((text ?? "").ToLowerInvariant(), @"[\p{L}\p{N}']+").Cast<Match>().Select(m => m.Value).ToArray(); }
+        public static int RemoveEchoes(NoteDocument note)
+        {
+            if (note.Mode != "Both") return 0;
+            if (note.Echoes == null) note.Echoes = new List<NoteSegment>();
+            var call = note.Segments.Where(s => s.Source == "Computer" && s.Complete && !String.IsNullOrWhiteSpace(s.RawText ?? s.Text)).ToList();
+            if (call.Count == 0) return 0;
+            const long Slack = 2 * 16000; // recognizer timestamps on the two tracks can differ by a second or two
+            var echoes = new List<NoteSegment>();
+            foreach (var mine in note.Segments.Where(s => s.Source == "Microphone" && s.Complete && !String.IsNullOrWhiteSpace(s.RawText ?? s.Text)))
+            {
+                var words = Words(mine.RawText ?? mine.Text); if (words.Length == 0) continue;
+                var heard = new HashSet<string>(call.Where(c => c.StartFrame < mine.StartFrame + mine.Frames + Slack && c.StartFrame + c.Frames > mine.StartFrame - Slack).SelectMany(c => Words(c.RawText ?? c.Text)));
+                if (heard.Count == 0) continue;
+                double repeated = words.Count(heard.Contains) / (double)words.Length;
+                if (repeated >= (words.Length <= 2 ? 1.0 : 0.6)) echoes.Add(mine);
+            }
+            foreach (var echo in echoes) { note.Segments.Remove(echo); note.Echoes.Add(echo); }
+            return echoes.Count;
+        }
+
         // After the meeting: regroup every turn using the whole recording, which corrects early guesses.
         // Reliable turns are grouped by average similarity; short turns join the closest group;
         // turns without a voice print take the speaker of the nearest turn when it is within 1.5 seconds.

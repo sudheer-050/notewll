@@ -23,6 +23,14 @@ namespace Notewll
                 var turn = new NoteSegment { Source = "Computer", StartFrame = (long)(start * 16000), Frames = (int)((end - start) * 16000), RawText = (string)t["text"], Text = (string)t["text"], Complete = true, VoiceEmbedding = emb == null ? null : emb.Select(Convert.ToDouble).ToArray() };
                 MeetingVoices.Assign(note, turn); note.Segments.Add(turn); truth[turn] = (string)t["truth"];
             }
+            // Echo: the microphone repeats a call line (speakers, no headphones) and also carries the user's own line.
+            var callLine = note.Segments.First(s => s.Source == "Computer" && s.RawText.Length > 30);
+            var echo = new NoteSegment { Source = "Microphone", StartFrame = callLine.StartFrame + 8000, Frames = callLine.Frames, RawText = callLine.RawText.ToUpperInvariant(), Text = callLine.RawText, Complete = true };
+            var own = new NoteSegment { Source = "Microphone", StartFrame = callLine.StartFrame, Frames = callLine.Frames, RawText = "I think we should move the deadline to Friday.", Text = "I think we should move the deadline to Friday.", Complete = true };
+            MeetingVoices.Assign(note, echo); note.Segments.Add(echo); MeetingVoices.Assign(note, own); note.Segments.Add(own);
+            if (MeetingVoices.RemoveEchoes(note) != 1 || note.Segments.Contains(echo) || !note.Segments.Contains(own) || !note.Echoes.Contains(echo)) throw new Exception("Echo of the call was not separated from the user.");
+            if (note.Segments.Where(s => s.Source == "Microphone").Any(s => !String.IsNullOrEmpty(s.VoiceId))) throw new Exception("User lines were given a call speaker.");
+            Console.WriteLine("echo: call audio heard by the microphone removed, your own line kept");
             string live = Score(truth);
             MeetingVoices.Regroup(note);
             var mic = note.Segments[0];

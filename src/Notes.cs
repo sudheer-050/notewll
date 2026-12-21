@@ -101,7 +101,10 @@ namespace Notewll
         public double? ProcessingSeconds { get; set; }
         public List<string> Participants { get; set; }
         public List<NoteSegment> Segments { get; set; }
-        public NoteDocument() { Bookmarks = new List<NoteBookmark>(); Tasks = new List<NoteTask>(); Project = ""; Participants = new List<string>(); Segments = new List<NoteSegment>(); WrittenNotes = ""; Summary = Tags = ""; UserName = ""; }
+        // Microphone lines that only repeated the call audio (others' voices heard through your speakers).
+        // Kept for reference, never shown or exported as yours.
+        public List<NoteSegment> Echoes { get; set; }
+        public NoteDocument() { Bookmarks = new List<NoteBookmark>(); Tasks = new List<NoteTask>(); Project = ""; Participants = new List<string>(); Segments = new List<NoteSegment>(); Echoes = new List<NoteSegment>(); WrittenNotes = ""; Summary = Tags = ""; UserName = ""; }
     }
     static class Introductions
     {
@@ -288,7 +291,7 @@ namespace Notewll
                     frames = (audio.Length - 44) / 2;
                     audio.Position = 4; writer.Write((uint)(36 + frames * 2)); audio.Position = 40; writer.Write((uint)(frames * 2));
                 }
-                long queued = note.Segments.Where(s => s.Source == source).Select(s => s.StartFrame + s.Frames).DefaultIfEmpty(0).Max();
+                long queued = note.Segments.Concat(note.Echoes ?? new List<NoteSegment>()).Where(s => s.Source == source).Select(s => s.StartFrame + s.Frames).DefaultIfEmpty(0).Max();
                 while (queued < frames)
                 {
                     int count = (int)Math.Min(320000, frames - queued);
