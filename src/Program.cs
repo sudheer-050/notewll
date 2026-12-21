@@ -37,6 +37,7 @@ namespace Notewll
             {
                 switch (args[0])
                 {
+                    case "--store-shots": StoreShots.Run(args[1]); return 0;
                     case "--speaker-check": SpeakerVerification.Run(args[1]); return 0;
                     case "--export-formats-smoke": ExportVerification.Run(args[1]); return 0;
                     case "--meeting-save-smoke": MeetingSaveVerification.Run(args[1]); return 0;

@@ -9,8 +9,8 @@ using System.Web.Script.Serialization;
 [assembly: System.Reflection.AssemblyTitle("Notewll")]
 [assembly: System.Reflection.AssemblyProduct("Notewll")]
 #if !STORE_BUILD
-[assembly: System.Reflection.AssemblyVersion("0.14.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.14.3.0")]
+[assembly: System.Reflection.AssemblyVersion("0.14.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.14.4.0")]
 #endif
 
 namespace Notewll
@@ -199,7 +199,7 @@ namespace Notewll
             if (Personalization == null) Personalization = new List<PersonalRule>();
             if (Array.IndexOf(new[] { "Newest", "Oldest", "Title", "Longest" }, NotesSort) < 0) throw new InvalidDataException("Choose a valid note sort order.");
             if (Array.IndexOf(NoteExport.FormatNames, ExportFormat) < 0) throw new InvalidDataException("Choose a valid export format.");
-            if (MeetingCopyFormat == null) MeetingCopyFormat = "Text"; // settings saved before 0.14.3
+            if (MeetingCopyFormat == null) MeetingCopyFormat = "Text"; // settings saved before 0.14.4
             if (Array.IndexOf(NoteExport.FormatNames, MeetingCopyFormat) < 0) throw new InvalidDataException("Choose a valid meeting copy format.");
             if (Array.IndexOf(new[] { "Standard", "Chat", "Email", "Code" }, WritingStyle) < 0) throw new InvalidDataException("Choose a valid writing style.");
             if (TypingWordsPerMinute < 10 || TypingWordsPerMinute > 250) throw new InvalidDataException("Choose a typing speed from 10 to 250 words per minute.");

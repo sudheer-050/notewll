@@ -30,6 +30,7 @@ namespace Notewll
             form.MinimumSize = Size.Empty; form.TopMost = true; form.StartPosition = FormStartPosition.Manual;
             form.FormBorderStyle = FormBorderStyle.FixedDialog; form.MaximizeBox = form.MinimizeBox = false;
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
+            for (int row = 0; row < 3; row++) layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var heading = DialogUi.Text(label + " ended - " + minutes + " min recorded");
             heading.Font = new Font("Segoe UI", 12, FontStyle.Bold);
             var detail = DialogUi.Text("Save the recording and transcript of \"" + (doc.Title ?? "this meeting") + "\"? Discard moves it to Notewll's .deleted folder, where it can still be recovered.");
@@ -42,6 +43,9 @@ namespace Notewll
             form.Controls.Add(layout); form.AcceptButton = save;
             form.Shown += (s, e) =>
             {
+                // Fit the height to the text and buttons, so no empty band sits under them.
+                int content = layout.Top + buttons.Top + buttons.GetPreferredSize(new Size(buttons.Width, 0)).Height + buttons.Margin.Bottom + layout.Padding.Bottom + form.Padding.Bottom + (int)(10 * form.DeviceDpi / 96f);
+                if (content > 0 && content < form.ClientSize.Height) { form.MinimumSize = Size.Empty; form.ClientSize = new Size(form.ClientSize.Width, content); form.MinimumSize = form.Size; }
                 var area = Screen.FromPoint(Cursor.Position).WorkingArea;
                 form.Location = new Point(area.Right - form.Width - 16, area.Bottom - form.Height - 16);
             };

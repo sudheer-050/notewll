@@ -1,16 +1,21 @@
 {
   "title": "Notewll",
-  "shortDescription": "Offline English voice typing, personal notes and meeting recordings for Windows.",
-  "description": "Turn speech into text and keep your notes on your own PC. Notewll includes an offline English speech engine for Windows x64, with no account or cloud transcription subscription required.\n\nHold your dictation shortcut to speak into a focused text field. Create personal notes or record a meeting using microphone audio, computer playback, or both. Review transcripts alongside your own written notes, search saved conversations, and export the results.\n\nChoose Raw text to keep recognized wording or Modified text for basic local cleanup. Save confirmed spelling corrections and reusable snippets. A customizable floating ball keeps recording controls within reach.\n\nThe bundled English engine works without an additional download. Enhanced recognition, semantic search and voice matching are optional local features with separate runtime/model downloads and additional setup; some require Python.\n\nRequires a microphone for voice input. Recognition accuracy varies with speech, microphone and background noise. Review important text before sharing it. Voice typing may be unavailable in elevated applications, protected fields or apps that block simulated keyboard input. Record other people only with their permission.",
+  "shortDescription": "Offline voice typing, notes and meeting transcripts for Windows. Your voice kept apart from the call, speakers separated, export to Word, Excel, PDF and more.",
+  "description": "Turn speech into text, keep notes and capture meetings, all on your own PC. Notewll includes an offline English speech engine for Windows x64, with no account or cloud transcription subscription.\n\nDictate: hold your shortcut and speak into the focused text field. A floating ball keeps controls within reach; throw it and it bounces like a ball, or set it to stick to the wall it hits.\n\nMeetings: when Teams, Zoom, Google Meet, Webex or Slack starts using your microphone, Notewll can record your voice and the call audio automatically (optional, off by default). Your microphone is always you and the call audio is everyone else, so other people's words are never shown as yours, even when your microphone hears them through your speakers. With the optional Notewll Clarity meeting speech, each person on the call is separated by voice. When the call ends, choose Save or Discard.\n\nExport: save any conversation as PDF, Word, Excel, CSV, JSON, Markdown, Text, HTML or SRT subtitles. Redact passages before sharing; redactions apply to every format.\n\nWrite your way: choose Raw or Modified text, teach Notewll names and terms in the Dictionary, save spoken snippets and pick a writing style.\n\nThe bundled English engine works without an extra download. Notewll Clarity meeting speech, other languages, semantic search and voice matching are optional local features with separate downloads; some require Python.\n\nRequires a microphone for voice input. Recognition accuracy varies with speech, microphone and background noise. Review important text before sharing it. Voice typing may be unavailable in elevated applications or apps that block simulated keyboard input. Record other people only with their permission.",
   "features": [
     "Offline English speech recognition included",
     "Voice typing into compatible Windows text fields",
-    "Personal notes and meeting audio recording",
-    "Microphone, computer playback, or combined recording",
-    "Original and modified text views, written notes, tasks and bookmarks",
-    "Local search and conversation exports",
-    "Confirmed word corrections and reusable snippets",
-    "Customizable floating recording controls"
+    "Automatic meeting recording for Teams, Zoom, Meet, Webex and Slack (optional)",
+    "Your voice kept apart from the call audio",
+    "Speakers separated by voice with Notewll Clarity (optional)",
+    "Save or discard each meeting when it ends",
+    "Export to PDF, Word, Excel, CSV, JSON, Markdown, Text, HTML or SRT",
+    "Redact text before sharing",
+    "Searchable history of dictations, notes and meetings",
+    "Dictionary for names and terms, plus spoken snippets",
+    "Raw or modified text and writing styles",
+    "Floating ball that bounces or sticks to walls",
+    "Personal notes, tasks and bookmarks next to transcripts"
   ],
   "keywords": [
     "dictation",
@@ -26,6 +31,17 @@
   "price": "Free",
   "website": "https://notewll.myhai.org/",
   "supportEmail": "gsudheer56@gmail.com",
-  "releaseNotes": "Refreshed theme-aware interface with rounded controls and hidden scrollbars. Improved shortcut configuration, click-and-scroll WPM adjustment, dictionary and snippets layouts, original and modified text views, dialog sizing, and keyboard navigation. Includes the offline English speech engine; Microsoft Store manages app updates.",
-  "systemRequirements": "Windows 10 version 2004 or later, x64 processor. A microphone is required for voice input. Optional enhanced features require additional disk space, downloads and compatible Python runtimes."
+  "releaseNotes": "- Your words stay yours in meetings: your microphone is you and the call audio is everyone else. Without headphones, lines your microphone hears from your speakers are removed so others' words never appear as yours.\n- Clearer speakers: each person on a call is separated by voice, short replies are attributed, and the meeting is regrouped when it ends.\n- Export a conversation as PDF, Word, Excel, CSV, JSON, Markdown, Text, HTML or SRT subtitles, with redactions applied. The note button now reads Export.\n- After an automatically recorded meeting, choose Save or Discard in a compact popup.\n- Notewll Edit (optional): speak a change to selected code or a prompt and review it before applying.\n- Smoother floating ball with a new stick-to-walls mode.",
+  "systemRequirements": "Windows 10 version 2004 or later, x64 processor. A microphone is required for voice input. Optional enhanced features require additional disk space, downloads and compatible Python runtimes.",
+  "screenshotCaptions": {
+    "01-home.png": "See how much time your voice saves: words, sentences, active days and a weekly chart, all on your PC.",
+    "02-meeting-speakers.png": "Meetings with every speaker separated: your microphone is you, and each person on the call gets their own label.",
+    "03-export-formats.png": "Export a conversation as PDF, Word, Excel, CSV, JSON, Markdown, Text, HTML or SRT, with redactions.",
+    "04-meeting-save-or-discard.png": "When an automatically recorded meeting ends, choose Save or Discard.",
+    "05-preferences-meetings.png": "Record Teams, Zoom, Meet, Webex and Slack calls automatically and pick the format of each meeting copy.",
+    "06-ball.png": "A floating ball that bounces like a ball or sticks to the wall it is thrown at.",
+    "07-style.png": "Choose how your voice becomes writing: raw or modified text and a writing style.",
+    "08-dictionary.png": "Teach Notewll your names and terms so they are always spelled right.",
+    "09-history.png": "One searchable history of dictations, notes, conversations and meetings."
+  }
 }

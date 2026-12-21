@@ -1,4 +1,9 @@
-﻿# Notewll 0.14.3 - you, kept apart from the call; Notewll Clarity
+﻿# Notewll 0.14.4 - Export button and new Store screenshots
+
+- The note toolbar button now reads "Export..." instead of "Export PDF", since it offers every format (PDF, Word, Excel, CSV, JSON, Markdown, Text, HTML, SRT).
+- New Microsoft Store screenshots and description showing meetings with separated speakers, export formats, the save-or-discard prompt and the stick-to-walls ball.
+
+## Notewll 0.14.3 - you, kept apart from the call; Notewll Clarity
 
 - Your words and other people's words are kept apart in meetings. Your microphone is always you and the call audio is always the others. When you use speakers instead of headphones, your microphone also hears the call; those lines repeat what the call audio already has at the same moment, so Notewll now takes them out of the transcript and exports instead of showing them as yours. Lines where you actually speak stay yours. (Tested with call audio leaking into the microphone: every leaked line was removed and every one of your lines was kept.)
 - The meeting and multilingual speech engine is now called Notewll Clarity throughout Notewll and its guides. If it is not set up, notes say which option to turn on in Preferences > Optional features instead of naming a model file.

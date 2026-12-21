@@ -162,7 +162,7 @@ namespace Notewll
             playPosition.MouseUp += (s, e) => StartPlayback(playPosition.Value);
             var actions = (TableLayoutPanel)export.Parent; actions.ColumnCount = 4; actions.ColumnStyles.Clear();
             actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88)); actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 95)); actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 66));
-            actions.Controls.Remove(retry); export.Text = "Export PDF";
+            actions.Controls.Remove(retry); export.Text = "Export...";
             var more = new HubButton { Text = "More", Dock = DockStyle.Fill }; more.Click += (s, e) => ShowFilesMenu(more); actions.Controls.Add(more, 3, 0);
             var meters = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 22, ColumnCount = 4 };
             meters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34)); meters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); meters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 70)); meters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
